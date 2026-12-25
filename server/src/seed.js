@@ -1,5 +1,6 @@
 // npm run seed            catalogue + administrateur (ne remplace pas des données existantes)
 // npm run seed -- --demo  ajoute des commandes et devis fictifs
+// npm run seed -- --add   ajoute à une base existante les articles d'exemple qui manquent
 // npm run seed -- --reset vide d'abord toute la base
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
@@ -22,7 +23,12 @@ if (!(await Product.countDocuments())) {
   await Product.insertMany(data.products.map((p) => ({ ...p, category: cats.find((c) => c.slug === p.category)._id })));
   await Clipart.insertMany(data.cliparts); await Promo.insertMany(data.promos);
   console.log(`${data.products.length} produits et ${data.cliparts.length} motifs créés.`);
-} else console.log('Catalogue déjà présent, inchangé.');
+} else if (has('--add')) {
+  const known = await Product.distinct('reference'), slugs = await Product.distinct('slug'), cats = await Category.find().lean();
+  const missing = data.products.filter((p) => !known.includes(p.reference) && !slugs.includes(p.slug));
+  await Product.insertMany(missing.map((p) => ({ ...p, category: cats.find((c) => c.slug === p.category)?._id })));
+  console.log(`${missing.length} article(s) ajouté(s), le reste est inchangé.`);
+} else console.log('Catalogue déjà présent, inchangé. Pour ajouter les nouveaux articles : npm run seed -- --add');
 
 if (!(await User.exists({ role: 'admin' }))) {
   const email = process.env.ADMIN_EMAIL || 'admin@abc-creation.local';

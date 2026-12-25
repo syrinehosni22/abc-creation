@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { areaOf, artUrl, isLight } from '../lib/art.js';
+import { areaOf, artUrl, isLight, surfaceOf } from '../lib/art.js';
 import { asset, dt, pub } from '../lib/api.js';
 import { useShop } from '../lib/store.jsx';
 import { promoActive } from '../lib/domain.js';
@@ -21,7 +21,7 @@ export function Picture({ p, hex, preview, print = true, view = 'face', alt }) {
   const color = hex || p.hex || p.variants?.[0]?.hex || '#ffffff';
   const zone = p.zones?.find?.((z) => z.key === view) || p.zones?.[0];
   const a = print && p.customizable !== false && zone?.widthCm && areaOf(p.art, zone), w = a && Math.min(a.w, a.h * 2.4) * 0.92;
-  return <span className="pic"><img src={artUrl(p.art, color, view)} alt={alt || p.name} />{a && <img className="print" src={pub("feather-sm.webp")} alt="" style={{ left: `${(a.cx - w / 2) / 4}%`, top: `${(a.cy - w * 0.175) / 4}%`, width: `${w / 4}%`, transform: a.rot ? `rotate(${a.rot}deg)` : undefined, filter: isLight(color) ? undefined : 'brightness(1.35)' }} />}</span>;
+  return <span className="pic"><img src={artUrl(p.art, color, view)} alt={alt || p.name} />{a && <img className="print" src={pub("feather-sm.webp")} alt="" style={{ left: `${(a.cx - w / 2) / 4}%`, top: `${(a.cy - w * 0.175) / 4}%`, width: `${w / 4}%`, transform: a.rot ? `rotate(${a.rot}deg)` : undefined, filter: isLight(surfaceOf(p.art, color)) ? undefined : 'brightness(1.35)' }} />}</span>;
 }
 export const pctOff = (p) => Math.round((1 - p.promoPrice / p.price) * 100);
 export const Price = ({ p }) => (p.quoteOnly ? <span className="price">Sur devis</span> : promoActive(p) ? <span className="price">{dt(p.promoPrice)} <del>{dt(p.price)}</del></span> : <span className="price">{dt(p.price)}</span>);

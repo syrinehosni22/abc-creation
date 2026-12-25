@@ -35,7 +35,7 @@ npm run dev               # http://localhost:5173
 
 Connectez-vous avec le compte défini dans `.env`, l'administration est sur `/admin`.
 
-`npm run seed` sans `--demo` crée seulement le catalogue. `npm run seed -- --reset` **efface toute la base**.
+`npm run seed` sans `--demo` crée seulement le catalogue. `npm run seed -- --add` ajoute les nouveaux articles à une base existante, sans toucher au reste. `npm run seed -- --reset` **efface toute la base**.
 
 Avec Docker : `docker compose up --build`, après avoir créé `server/.env`.
 
