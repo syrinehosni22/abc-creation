@@ -55,6 +55,8 @@ Les articles arrivent **masqués et sans prix**. L'import écrit `server/prix-sb
 2. Administration, Produits, **Importer des prix (CSV)**.
 3. Cliquez sur **Mettre en ligne**.
 
+Pas encore de prix ? **Afficher N articles sans prix** les montre dans la boutique avec la mention « Sur devis ». Un prix importé ensuite les remet en vente normale.
+
 Pour repartir d'un catalogue vide : `npm run import:sbcd -- --delete-all --yes` efface **définitivement** tous les articles, en gardant commandes, devis, clients et réglages.
 
 `npm run import:sbcd -- --hide-examples` masque les articles d'exemple. `--update` relit les textes et les photos sans toucher aux prix, au stock ni à la mise en ligne.

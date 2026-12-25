@@ -105,7 +105,7 @@ shop.post('/cart/price', async (req, res) => {
   const products = await Product.find({ _id: { $in: items.map((i) => i.product) } }).select('quoteOnly maxDirectQty variants allowBackorder').lean();
   const quoteRequired = items.some((i) => { const p = products.find((x) => String(x._id) === String(i.product)); return p.quoteOnly || i.qty > p.maxDirectQty; });
   const short = items.flatMap((i) => { const p = products.find((x) => String(x._id) === String(i.product)); return p.allowBackorder ? [] : Object.entries(i.sizes).filter(([s, n]) => (p.variants.find((v) => v.color === i.color && v.size === s)?.available || 0) < n).map(([s]) => `${i.name}, ${i.color}, taille ${s}`); });
-  res.json({ lines: items.map(({ unit, total, qty, customized, discountPct, marking }) => ({ unit, total, qty, customized, discountPct, marking })), totals: priceCart(items, { promo, shipping: req.body.shipping === 'pickup' ? 'pickup' : 'home', settings }), promoMessage, promoOk: !!promo, quoteRequired, short });
+  res.json({ lines: items.map(({ product, unit, total, qty, customized, discountPct, marking }) => ({ unit, total, qty, customized, discountPct, marking, quoteOnly: !!products.find((x) => String(x._id) === String(product)).quoteOnly })), totals: priceCart(items, { promo, shipping: req.body.shipping === 'pickup' ? 'pickup' : 'home', settings }), promoMessage, promoOk: !!promo, quoteRequired, short });
 });
 const publicOrder = (o) => {
   const { gateway, user, history, ...x } = o.toObject ? o.toObject({ flattenMaps: true }) : o;
