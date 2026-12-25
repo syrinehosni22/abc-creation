@@ -2,7 +2,7 @@ import PDFDocument from 'pdfkit';
 import { fileURLToPath } from 'node:url';
 import { balanceOf, paidOf } from '../domain.js';
 const LOGO = fileURLToPath(new URL('../../assets/logo.jpg', import.meta.url));
-const NAVY = '#0b1f4b', PINK = '#d6247f', GREY = '#5b6478';
+const NAVY = '#0b1f4b', BLUE = '#0076cc', GREY = '#5b6478';
 const dt = (n) => `${Number(n || 0).toFixed(3).replace('.', ',')} DT`;
 const day = (d) => new Date(d).toLocaleDateString('fr-FR');
 
@@ -17,12 +17,12 @@ export function renderPdf(res, kind, docs, settings) {
 }
 function page(pdf, kind, d, s) {
   const title = kind === 'quote' ? 'DEVIS' : kind === 'invoice' && d.invoiceNumber ? 'FACTURE' : 'BON DE COMMANDE';
-  pdf.image(LOGO, 48, 36, { width: 140 });
+  pdf.image(LOGO, 48, 36, { width: 78 });
   pdf.fillColor(NAVY).font('Helvetica-Bold').fontSize(20).text(title, 300, 48, { width: 247, align: 'right' });
   pdf.font('Helvetica').fontSize(10).fillColor(GREY).text(title === 'FACTURE' ? d.invoiceNumber : d.number, { width: 247, align: 'right' });
   pdf.text(`Date : ${day(d.createdAt)}`, { width: 247, align: 'right' });
   if (kind === 'quote' && d.validUntil) pdf.text(`Valable jusqu'au ${day(d.validUntil)}`, { width: 247, align: 'right' });
-  pdf.moveTo(48, 125).lineTo(547, 125).lineWidth(2).stroke(PINK);
+  pdf.moveTo(48, 125).lineTo(547, 125).lineWidth(2).stroke(BLUE);
   pdf.fontSize(9).fillColor(NAVY).font('Helvetica-Bold').text(s.shopName, 48, 138).font('Helvetica').fillColor(GREY)
     .text([s.address, s.phone, s.email, s.taxId && `Matricule fiscal : ${s.taxId}`].filter(Boolean).join('\n'), { width: 230 });
   const c = d.customer, a = d.address || {};

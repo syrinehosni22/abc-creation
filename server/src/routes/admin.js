@@ -11,10 +11,12 @@ import { client, mail } from '../services/mail.js';
 import { exportData, findOrders } from '../services/exports.js';
 import { renderPdf } from '../services/pdf.js';
 import { saveImage, upload } from './shop.js';
+import { BANNER_MAX, refreshBanner } from '../services/banner.js';
 import { products as seedProducts } from '../seed-data.js';
 
 export const admin = Router();
 admin.use(identify, role('admin', 'commercial'));
+admin.use('/products', (req, res, next) => { if (req.method !== 'GET') res.on('finish', refreshBanner); next(); });
 const only = role('admin');
 const who = (req) => `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.email;
 
@@ -116,6 +118,13 @@ admin.put('/products/:id', only, async (req, res) => {
   p.set(body); await p.save(); res.json(p);
 });
 const READY = { $or: [{ price: { $gt: 0 } }, { quoteOnly: true }] };
+/** Choisit ou retire un article de la bannière d'accueil. */
+admin.patch('/products/:id/banner', only, async (req, res) => {
+  const on = !!req.body.banner, p = await Product.findById(id(req.params.id)).select('active bannerAt').lean() || fail(404, 'Produit introuvable.');
+  if (on && !p.active) fail(409, 'Mettez d’abord cet article en ligne.');
+  if (on && !p.bannerAt && (await Product.countDocuments({ active: true, bannerAt: { $ne: null } })) >= BANNER_MAX) fail(409, `La bannière contient déjà ${BANNER_MAX} articles. Retirez-en un d’abord.`);
+  const bannerAt = on ? p.bannerAt || new Date() : null; await Product.updateOne({ _id: p._id }, { bannerAt }); res.json({ bannerAt });
+});
 admin.patch('/products/:id/active', only, async (req, res) => {
   const active = !!req.body.active, r = await Product.updateOne({ _id: id(req.params.id), ...(active && READY) }, { active });
   if (!r.matchedCount) fail(409, 'Indiquez d’abord un prix, ou « Uniquement sur devis ».');

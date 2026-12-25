@@ -38,7 +38,8 @@ const productSchema = new Schema({
   zones: [{ _id: false, key: String, label: String, widthCm: Number, heightCm: Number }],
   techniques: [String], depositRate: Number,
   allowBackorder: { type: Boolean, default: false },
-  active: { type: Boolean, default: true, index: true }, featured: Boolean, isNew: Boolean,
+  active: { type: Boolean, default: true, index: true }, featured: Boolean, isNew: Boolean, bannerAt: { type: Date, default: null }, // bannerAt : choisi pour la bannière, dans l'ordre des dates
+ 
   supplier: { type: String, index: true }, supplierId: String,
   sold: { type: Number, default: 0 }, variants: [variant],
 }, { ...opts, suppressReservedKeysWarning: true });
