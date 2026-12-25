@@ -24,8 +24,15 @@ before(async () => {
 after(async () => { server.close(); site.close(); await mongoose.connection.dropDatabase(); await mongoose.disconnect(); await fs.rm(dir, { recursive: true }); });
 const api = async (m, p, b) => (await fetch(base + p, { method: m, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: b && JSON.stringify(b) })).json();
 
+/** Bannière : seuls les articles cochés, en ligne, dans l'ordre choisi. */
+async function checkBanner() {
+  const [tee, bag] = await Promise.all(['TEE', 'B1942'].map((reference) => M.Product.findOne({ reference }))), set = (p, banner) => api('PATCH', `/admin/products/${p._id}/banner`, { banner });
+  await M.Product.updateOne({ _id: bag._id }, { active: false }); assert.match((await set(bag, true)).error, /en ligne/); await M.Product.updateOne({ _id: bag._id }, { active: true });
+  await set(bag, true); await set(tee, true); let b = await api('GET', '/banner'); assert.deepEqual(b.map((p) => p.slug), [bag.slug, tee.slug]); assert.ok(b[0].photo && b[0].cut === false && b[0].quoteOnly);
+  await set(bag, false); b = await api('GET', '/banner'); assert.deepEqual(b.map((p) => p.slug), [tee.slug]); await set(tee, false);
+}
 async function checkUnpriced() {
-  assert.equal((await api('POST', '/admin/products/publish-unpriced')).published, 4); const tee = await M.Product.findOne({ reference: 'TEE' }); assert.ok(tee.active && tee.quoteOnly);
+  assert.equal((await api('POST', '/admin/products/publish-unpriced')).published, 4); const tee = await M.Product.findOne({ reference: 'TEE' }); assert.ok(tee.active && tee.quoteOnly); await checkBanner();
   const line = { product: tee._id, color: tee.variants[0].color, sizes: { [tee.variants[0].size]: 2 } }, cart = await api('POST', '/cart/price', { lines: [line] }); assert.equal(cart.quoteRequired, true); assert.equal(cart.lines[0].quoteOnly, true);
   assert.match((await api('POST', '/orders', { lines: [line], customer: { firstName: 'A', lastName: 'B', email: 'c@t.tn', phone: '20123456' }, address: { street: 'x', city: 'y', region: 'Tunis' }, acceptTerms: true, plan: 'delivery' })).error, /devis/);
   const cat = (await api('GET', '/categories')).find((c) => c.slug === 'stylos'); assert.match(cat.photos[0], /^\/uploads\/sbcd-1-1/); assert.equal((await api('GET', '/admin/products')).filter((p) => p.example).length, 1);

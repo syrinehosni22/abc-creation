@@ -1,5 +1,5 @@
-// Produits de la bannière d'accueil : photos détourées (fond blanc rendu transparent), une par catégorie.
-// Les articles « Mettre en sélection » passent en premier. Chaque photo n'est traitée qu'une fois ; le résultat est gardé dans uploads.
+// Produits de la bannière d'accueil : ceux cochés « Bannière » dans l'administration, sinon un choix automatique.
+// Leurs photos sont détourées (fond blanc rendu transparent). Chaque photo n'est traitée qu'une fois ; le résultat est gardé dans uploads.
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -50,22 +50,28 @@ async function cut(dir, url) {
   memo.set(url, out); return out;
 }
 
+const FIELDS = 'name slug category photos featured bannerAt price promoPrice promoEnds quoteOnly customizable art zones variants.color variants.hex';
+export const BANNER_MAX = 10;
 async function build(dir) {
-  const [cats, items] = await Promise.all([Category.find().select('parent').lean(), Product.find({ active: true, 'photos.0': { $exists: true } }).select('name slug category photos featured').sort({ _id: 1 }).lean()]);
+  const show = (p, c) => { const { photos, category, featured, bannerAt, _id, ...rest } = p; return { ...rest, photo: c?.url || photos?.[0] || null, cut: !!c }; };
+  // 1. les articles choisis dans l'administration, dans l'ordre où ils ont été cochés
+  const chosen = await Product.find({ active: true, bannerAt: { $ne: null } }).select(FIELDS).sort('bannerAt').limit(BANNER_MAX).lean();
+  if (chosen.length) { const out = []; for (const p of chosen) out.push(show(p, p.photos?.[0] && (await cut(dir, p.photos[0])))); return out; }
+  // 2. sinon un choix automatique : quatre produits colorés de catégories différentes
+  const [cats, items] = await Promise.all([Category.find().select('parent').lean(), Product.find({ active: true, 'photos.0': { $exists: true } }).select(FIELDS).sort({ featured: -1, _id: 1 }).lean()]);
   const parent = new Map(cats.map((c) => [String(c._id), c.parent && String(c.parent)])), top = (id) => { let k = String(id); for (let i = 0; i < 6 && parent.get(k); i++) k = parent.get(k); return k; };
-  const pick = (p, c) => ({ name: p.name, slug: p.slug, url: c.url }), out = [];
-  for (const p of items.filter((x) => x.featured).slice(0, 12)) { const c = await cut(dir, p.photos[0]); if (c) out.push(pick(p, c)); if (out.length === 4) return out; }
   const groups = new Map(); for (const p of items) { const k = top(p.category); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
   const best = [];
   for (const g of [...groups.values()].sort((a, b) => b.length - a.length).slice(0, 7)) {
-    let win = null; for (const p of g.slice(0, 8)) { const c = await cut(dir, p.photos[0]); if (c && c.pale < 0.15 && !out.some((o) => o.url === c.url) && (!win || c.score > win.score)) win = { ...pick(p, c), score: c.score }; }
+    let win = null; for (const p of g.slice(0, 8)) { const c = await cut(dir, p.photos[0]); if (c && c.pale < 0.15 && (!win || c.score > win.c.score)) win = { p, c }; }
     if (win) best.push(win);
   }
-  return [...out, ...best.sort((a, b) => b.score - a.score).map(({ score, ...x }) => x)].slice(0, 4);
+  return best.sort((a, b) => b.c.score - a.c.score).slice(0, 4).map(({ p, c }) => show(p, c));
 }
 let last = { at: 0, run: null };
-/** Au plus quatre produits détourés. Le choix est revu au plus une fois par minute. */
+/** Produits de la bannière. Le choix est revu après chaque modification de produit, et au moins une fois par minute. */
 export function bannerItems(dir) {
-  if (!last.run || Date.now() - last.at > 60000) last = { at: Date.now(), run: build(dir).catch((e) => { last = { at: 0, run: null }; throw e; }) };
+  if (!last.run || Date.now() - last.at > 60000) { const mine = { at: Date.now(), run: null }; mine.run = build(dir).catch((e) => { if (last === mine) last = { at: 0, run: null }; throw e; }); last = mine; }
   return last.run;
 }
+export const refreshBanner = () => { last = { at: 0, run: null }; };

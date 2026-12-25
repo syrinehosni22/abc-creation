@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { api, asset, dt, pub } from '../lib/api.js';
 import { artUrl } from '../lib/art.js';
 import { useLoad, useShop } from '../lib/store.jsx';
+import { BannerSlides } from '../components/Banner.jsx';
 import { Failed, Icon, Loading, Picture, Price, ProductCard, Title, realPhotos } from '../components/ui.jsx';
 
 const TABS = [['', 'Sélection'], ['sort=sold', 'Meilleures ventes'], ['new=1', 'Nouveautés']];
@@ -17,10 +18,10 @@ export default function Home() {
   const photos = realPhotos(all, 8), top = categories.filter((c) => c.photos?.length).sort((a, b) => b.count - a.count).slice(0, 3);
   const promo = useLoad(() => api.get('/products?promo=1&limit=4'), []), fresh = useLoad(() => newest(4), []);
   return <>
-    <section className="hero" style={{ backgroundImage: `url(${pub('banniere.webp')})` }}><div className="wrap">
+    <section className="hero" style={{ backgroundImage: `url(${pub('banniere.webp')})` }}>{cuts?.length ? <BannerSlides items={cuts} /> : <div className="wrap">
       <div className="hero-txt"><h1>Vos idées méritent de la couleur</h1><p>Textiles, mugs, sacs, carnets : composez votre visuel en ligne et voyez le prix changer en direct.</p><div className="row"><Link className="btn big" to="/boutique?customizable=1">Créer mon article</Link><Link className="btn big ghost" to="/entreprises">Devis entreprise</Link></div></div>
-      <div className="hero-art">{cuts?.length ? cuts.map((p, i) => <Link key={p.slug} className={`cut ${'abcd'[i]}`} to={`/produit/${p.slug}`} title={p.name}><img src={asset(p.url)} alt={p.name} /></Link>) : cuts && !photos.length && <Stage items={[['hoodie', '#0b1f4b', 'a'], ['tote', '#ead9b8', 'b'], ['mug', '#ffffff', 'c'], ['cap', '#f7b733', 'd']]} />}</div>
-    </div></section>
+      <div className="hero-art">{cuts && !photos.length && <Stage items={[['hoodie', '#0b1f4b', 'a'], ['tote', '#ead9b8', 'b'], ['mug', '#ffffff', 'c'], ['cap', '#f7b733', 'd']]} />}</div>
+    </div>}</section>
     <section className="wrap policy">{[['truck', 'Livraison', s ? `Offerte dès ${dt(s.freeShippingFrom)}` : ''], ['card', 'Paiement', 'Par carte ou à la livraison'], ['brush', 'Éditeur en ligne', 'Prix et aperçu en direct'], ['quote', 'Devis', 'Réponse et accord en ligne']].map(([i, t, d]) => <div key={t}><span><Icon n={i} size={30} /></span><p><b>{t}</b>{d}</p></div>)}</section>
     <section className="wrap trio">{top.length ? top.map((c, i) => <Link key={c.slug} to={`/boutique?cat=${c.slug}`} style={{ background: COLORS[i] }}><div><small>{c.count} produit{c.count > 1 ? 's' : ''}</small><h2>{c.name}</h2><span>Voir les produits</span></div><span className="real"><img src={asset(c.photos[0])} alt="" /></span></Link>) : <>
       <Link to="/boutique?cat=textile" style={{ background: '#d6247f' }}><div><small>Équipes et événements</small><h2>T-shirts et sweats</h2><span>Voir le textile</span></div><Picture p={{ art: 'hoodie', name: '', zones: [{ key: 'face', widthCm: 30, heightCm: 30 }] }} hex="#ffffff" alt="" /></Link>
