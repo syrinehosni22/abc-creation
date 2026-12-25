@@ -59,7 +59,7 @@ Pas encore de prix ? **Afficher N articles sans prix** les montre dans la boutiq
 
 Pour repartir d'un catalogue vide : `npm run import:sbcd -- --delete-all --yes` efface **définitivement** tous les articles, en gardant commandes, devis, clients et réglages.
 
-`npm run import:sbcd -- --hide-examples` masque les articles d'exemple. `--update` relit les textes et les photos sans toucher aux prix, au stock ni à la mise en ligne.
+Administration, Produits, **Supprimer N articles d'exemple** efface seulement les articles dessinés livrés avec le site. `npm run import:sbcd -- --hide-examples` les masque sans les effacer. `--update` relit les textes et les photos sans toucher aux prix, au stock ni à la mise en ligne.
 
 ## Tests
 

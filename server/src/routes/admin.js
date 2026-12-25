@@ -121,8 +121,11 @@ admin.patch('/products/:id/active', only, async (req, res) => {
   if (!r.matchedCount) fail(409, 'Indiquez d’abord un prix, ou « Uniquement sur devis ».');
   res.json({ ok: true });
 });
-/** Masque les articles d'exemple livrés avec le site (dessins), sans les effacer. */
-admin.post('/products/hide-examples', only, async (_q, res) => { const r = await Product.updateMany({ active: true, supplier: { $exists: false }, 'photos.0': { $exists: false }, reference: { $in: EXAMPLES } }, { active: false }); res.json({ hidden: r.modifiedCount }); });
+/** Efface les articles d'exemple livrés avec le site, jamais un article importé, créé à la main ou qui a reçu une photo. */
+admin.delete('/products/examples', only, async (_q, res) => {
+  const ids = (await Product.find({ supplier: { $exists: false }, reference: { $in: EXAMPLES } }).lean()).filter(isExample).map((p) => p._id);
+  const r = await Product.deleteMany({ _id: { $in: ids } }); await StockMovement.deleteMany({ product: { $in: ids } }); res.json({ deleted: r.deletedCount });
+});
 /** Met en ligne d'un coup les articles fournisseur masqués qui ont reçu leur prix. */
 admin.post('/products/publish-ready', only, async (_q, res) => { const r = await Product.updateMany({ active: false, supplier: { $exists: true }, price: { $gt: 0 } }, { active: true }); res.json({ published: r.modifiedCount }); });
 /** Affiche dans la boutique, « Sur devis », les articles fournisseur masqués qui n'ont pas de prix. */
