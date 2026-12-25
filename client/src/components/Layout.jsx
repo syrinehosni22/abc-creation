@@ -26,7 +26,7 @@ export default function Layout() {
     <div className="topbar"><div className="wrap"><span>{s ? `Livraison offerte dès ${dt(s.freeShippingFrom)} d’achat` : ' '}</span><nav aria-label="Compte">{user ? <><Link to="/compte">{user.firstName || 'Mon compte'}</Link>{user.role !== 'client' && <Link to="/admin">Administration</Link>}</> : <><Link to="/connexion">Connexion</Link><Link to="/inscription">Créer un compte</Link></>}<Link to="/contact">Contact</Link></nav></div></div>
     <header className="head"><div className="wrap">
       <button className="burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon n={menu ? 'close' : 'menu'} size={24} /></button>
-      <Link to="/" className="logo" aria-label="ABC Creation, accueil"><img src={pub("logo.webp")} alt="ABC Creation, Creative Print" width="640" height="343" /></Link>
+      <Link to="/" className="logo" aria-label="ABC Creation, accueil"><img src={pub("logo.webp")} alt="ABC Creation, Creative Print" width="569" height="575" /></Link>
       <Search />
       <div className="tools"><Link to="/favoris" aria-label={`Favoris, ${fav.length}`}><Icon n="heart" size={24} />{fav.length > 0 && <b>{fav.length}</b>}</Link><Link to={user ? '/compte' : '/connexion'} aria-label="Mon compte" className="acc"><Icon n="user" size={24} /></Link><Link to="/panier" aria-label={`Panier, ${count} article${count > 1 ? 's' : ''}`}><Icon n="cart" size={26} />{count > 0 && <b>{count}</b>}</Link></div>
     </div></header>
@@ -49,7 +49,7 @@ function Footer({ s }) {
   const info = s && [['pin', s.address], ['phone', s.phone && `${s.phone}`], ['mail', s.email], ['clock', s.hours]].filter(([, v]) => v);
   return <footer className="foot">
     <div className="wrap cols">
-      <div><img src={pub("logo.webp")} alt="ABC Creation" width="190" /><ul className="info">{info?.map(([i, v]) => <li key={i}><Icon n={i} />{v}</li>)}</ul>{s?.whatsapp && <a className="btn small" href={`https://wa.me/${s.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">Écrire sur WhatsApp</a>}</div>
+      <div><img src={pub("logo.webp")} alt="ABC Creation" width="130" /><ul className="info">{info?.map(([i, v]) => <li key={i}><Icon n={i} />{v}</li>)}</ul>{s?.whatsapp && <a className="btn small" href={`https://wa.me/${s.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">Écrire sur WhatsApp</a>}</div>
       <div><h3>Mon compte</h3><Link to="/compte">Mes commandes</Link><Link to="/compte/devis">Mes devis</Link><Link to="/compte/designs">Mes designs</Link><Link to="/favoris">Mes favoris</Link></div>
       <div><h3>Boutique</h3><Link to="/boutique">Tous les produits</Link><Link to="/boutique?promo=1">Promotions</Link><Link to="/boutique?new=1">Nouveautés</Link><Link to="/entreprises">Devis entreprise</Link></div>
       <div><h3>Informations</h3><Link to="/aide">Questions fréquentes</Link><Link to="/conditions">Conditions générales</Link><Link to="/contact">Nous contacter</Link></div>
