@@ -11,6 +11,7 @@ import { client, mail } from '../services/mail.js';
 import { exportData, findOrders } from '../services/exports.js';
 import { renderPdf } from '../services/pdf.js';
 import { saveImage, upload } from './shop.js';
+import { products as seedProducts } from '../seed-data.js';
 
 export const admin = Router();
 admin.use(identify, role('admin', 'commercial'));
@@ -84,7 +85,8 @@ admin.post('/quotes/:id/remind', async (req, res) => { const q = await quote(req
 admin.post('/quotes/:id/comment', async (req, res) => { const q = await quote(req), text = str(req.body.text, 1000); if (!text) fail(400, 'Écrivez votre réponse.'); q.comments.push({ author: who(req), text }); await q.save(); res.json(q.toObject({ flattenMaps: true })); });
 
 /* ---------- Produits et stock ---------- */
-admin.get('/products', async (req, res) => res.json(await Product.find(req.query.q ? { $or: [{ name: rx(req.query.q) }, { reference: rx(req.query.q) }] } : {}).populate('category', 'name').sort('name').lean()));
+const EXAMPLES = seedProducts.map((p) => p.reference), isExample = (p) => !p.supplier && !p.photos?.length && EXAMPLES.includes(p.reference);
+admin.get('/products', async (req, res) => res.json((await Product.find(req.query.q ? { $or: [{ name: rx(req.query.q) }, { reference: rx(req.query.q) }] } : {}).populate('category', 'name').sort('name').lean()).map((p) => ({ ...p, example: isExample(p) }))));
 admin.get('/products/:id', async (req, res) => res.json(await Product.findById(id(req.params.id)).lean() || fail(404, 'Produit introuvable.')));
 const list = (v) => (Array.isArray(v) ? v : []);
 function productBody(b) {
@@ -119,6 +121,8 @@ admin.patch('/products/:id/active', only, async (req, res) => {
   if (!r.matchedCount) fail(409, 'Indiquez d’abord un prix, ou « Uniquement sur devis ».');
   res.json({ ok: true });
 });
+/** Masque les articles d'exemple livrés avec le site (dessins), sans les effacer. */
+admin.post('/products/hide-examples', only, async (_q, res) => { const r = await Product.updateMany({ active: true, supplier: { $exists: false }, 'photos.0': { $exists: false }, reference: { $in: EXAMPLES } }, { active: false }); res.json({ hidden: r.modifiedCount }); });
 /** Met en ligne d'un coup les articles fournisseur masqués qui ont reçu leur prix. */
 admin.post('/products/publish-ready', only, async (_q, res) => { const r = await Product.updateMany({ active: false, supplier: { $exists: true }, price: { $gt: 0 } }, { active: true }); res.json({ published: r.modifiedCount }); });
 /** Affiche dans la boutique, « Sur devis », les articles fournisseur masqués qui n'ont pas de prix. */

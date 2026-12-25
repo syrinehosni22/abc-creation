@@ -28,6 +28,8 @@ async function checkUnpriced() {
   assert.equal((await api('POST', '/admin/products/publish-unpriced')).published, 4); const tee = await M.Product.findOne({ reference: 'TEE' }); assert.ok(tee.active && tee.quoteOnly);
   const line = { product: tee._id, color: tee.variants[0].color, sizes: { [tee.variants[0].size]: 2 } }, cart = await api('POST', '/cart/price', { lines: [line] }); assert.equal(cart.quoteRequired, true); assert.equal(cart.lines[0].quoteOnly, true);
   assert.match((await api('POST', '/orders', { lines: [line], customer: { firstName: 'A', lastName: 'B', email: 'c@t.tn', phone: '20123456' }, address: { street: 'x', city: 'y', region: 'Tunis' }, acceptTerms: true, plan: 'delivery' })).error, /devis/);
+  const cat = (await api('GET', '/categories')).find((c) => c.slug === 'stylos'); assert.match(cat.photos[0], /^\/uploads\/sbcd-1-1/); assert.equal((await api('GET', '/admin/products')).filter((p) => p.example).length, 1);
+  assert.equal((await api('POST', '/admin/products/hide-examples')).hidden, 1); assert.ok(!(await api('GET', '/products?limit=48')).items.some((p) => !p.photos.length)); await M.Product.updateOne({ supplier: { $exists: false } }, { active: true });
   await api('POST', '/admin/products/import', { rows: [{ reference: 'TEE', price: '15' }] }); const sold = await M.Product.findOne({ reference: 'TEE' }); assert.deepEqual([sold.price, sold.quoteOnly, sold.active], [15, false, true]);
   await M.Product.updateMany({ supplier: 'sbcd', reference: { $ne: 'E19428' } }, { active: false, quoteOnly: false, price: 0 });
 }

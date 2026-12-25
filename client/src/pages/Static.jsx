@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { api } from '../lib/api.js';
+import { api, asset } from '../lib/api.js';
 import { artUrl } from '../lib/art.js';
 import { useAction, useShop } from '../lib/store.jsx';
-import { Empty, Field, Icon, Loading } from '../components/ui.jsx';
+import { Empty, Field, Icon, Loading, realPhotos } from '../components/ui.jsx';
 
 export function Business() {
-  return <><section className="pro"><div className="wrap"><div><h1>Vos objets et textiles d’entreprise, sur devis</h1><p>Choisissez les produits, joignez votre logo et recevez un devis à accepter en ligne.</p><Link className="btn big" to="/boutique">Choisir les produits</Link></div><div className="pro-art">{[['polo', '#ffffff'], ['notebook', '#f7b733'], ['bottle', '#17a9bd']].map(([a, c]) => <img key={a} src={artUrl(a, c)} alt="" />)}</div></div></section>
+  const photos = realPhotos(useShop().categories, 3);
+  return <><section className="pro"><div className="wrap"><div><h1>Vos objets et textiles d’entreprise, sur devis</h1><p>Choisissez les produits, joignez votre logo et recevez un devis à accepter en ligne.</p><Link className="btn big" to="/boutique">Choisir les produits</Link></div><div className="pro-art">{photos.length === 3 ? photos.map((u) => <img key={u} className="real" src={asset(u)} alt="" />) : [['polo', '#ffffff'], ['notebook', '#f7b733'], ['bottle', '#17a9bd']].map(([a, c]) => <img key={a} src={artUrl(a, c)} alt="" />)}</div></div></section>
     <div className="wrap page"><h2>Comment ça se passe</h2><ol className="how"><li><b>Vous composez votre sélection</b>Ajoutez les produits et les quantités au panier, puis « Demander un devis ». Logo, technique et date souhaitée se précisent ensuite.</li><li><b>Nous chiffrons</b>Vous recevez un devis avec le prix HT, la TVA, le total et sa date de validité. Vous pouvez le commenter.</li><li><b>Vous acceptez en ligne</b>Le devis devient une commande. L’avance est réglée par carte.</li><li><b>Vous validez le visuel</b>Un bon à tirer vous est envoyé. Rien n’est préparé avant votre accord.</li></ol></div></>;
 }
 export function Help() { const { settings: s } = useShop(); return <div className="wrap page narrow"><h1>Questions fréquentes</h1>{!s ? <Loading /> : s.faq.length ? s.faq.map((f) => <details key={f.q}><summary>{f.q}</summary><p>{f.a}</p></details>) : <p className="muted">Aucune question pour le moment.</p>}<p>Vous ne trouvez pas la réponse ? <Link to="/contact">Écrivez-nous</Link>.</p></div>; }
