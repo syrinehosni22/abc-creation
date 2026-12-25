@@ -30,6 +30,8 @@ const Z = {
   hoodie: [['face', 'Face', 28, 30], ['dos', 'Dos', 32, 40]], cap: [['face', 'Face', 11, 5.5]], apron: [['face', 'Face', 26, 30]], tote: [['face', 'Face', 26, 30], ['dos', 'Dos', 26, 30]],
   backpack: [['face', 'Face', 20, 22]], mug: [['face', 'Côté gauche', 8, 8.5], ['dos', 'Côté droit', 8, 8.5]], bottle: [['face', 'Face', 6, 14]], notebook: [['face', 'Couverture', 12, 18]], pen: [['face', 'Corps', 6, 0.9]],
   usb: [['face', 'Face', 3.6, 1.4]], powerbank: [['face', 'Face', 5.5, 11]], rollup: [['face', 'Visuel', 80, 190]], cushion: [['face', 'Face', 34, 34]], mousepad: [['face', 'Surface', 22, 18]], sticker: [['face', 'Sticker', 9, 9]],
+  giftset: [['face', 'Couverture du carnet', 10, 15]], tumbler: [['face', 'Face', 6, 9]], cable: [['face', 'Boîtier', 3, 3]], laptopbag: [['face', 'Poche avant', 24, 10]], ecopad: [['face', 'Couverture', 8, 11]], umbrella: [['face', 'Panneau', 18, 18]],
+  keyring: [['face', 'Face', 2.4, 3.6]], speaker: [['face', 'Face', 9, 3.4]], lanyard: [['face', 'Badge', 8, 5.5]], calendar: [['face', 'Page', 18, 8]], sportbag: [['face', 'Face', 24, 20]], charger: [['face', 'Surface', 6, 6]],
 };
 const T3 = [[10, 5], [25, 10], [50, 15]], T4 = [[25, 5], [50, 10], [100, 18]];
 const raw = [
@@ -52,6 +54,19 @@ const raw = [
   ['Clé USB rotative', 'technologie', 'usb', 26, 13, 'Orange,Noir,Marine', ['16 Go', '32 Go'], 'uv', 'Métal', 'Clé USB 3.0 à capot rotatif.', { tiers: T4 }],
   ['Batterie externe', 'technologie', 'powerbank', 69, 37, 'Blanc,Noir,Turquoise', ['10 000 mAh'], 'uv', 'Aluminium', 'Deux ports de charge et témoin de niveau.', { isNew: 1, tiers: T4 }],
   ['Roll-up 85 x 200 cm', 'communication', 'rollup', 210, 110, 'Blanc', ['Unique'], 'uv', 'Bâche', 'Structure aluminium, bâche imprimée et housse de transport.', { quoteOnly: 1 }],
+  // toujours ajouter à la fin : la référence dépend de la position
+  ['Coffret carnet et accessoires', 'bureau', 'giftset', 62, 29, 'Marine,Noir,Rouge', ['Unique'], 'uv', 'Papier', 'Carnet, stylo, porte-cartes et porte-clés assortis, réunis dans une boîte prête à offrir.', { featured: 1, isNew: 1, tiers: T4 }],
+  ['Gobelet isotherme bambou', 'maison', 'tumbler', 48, 22, 'Noir,Blanc,Turquoise,Rose', ['Unique'], 'uv', 'Inox et bambou', 'Gobelet de voyage à double paroi, avec couvercle et base en bambou.', { isNew: 1, tiers: T4 }],
+  ['Câble de charge 3 en 1', 'technologie', 'cable', 19, 7, 'Blanc,Noir,Orange', ['Unique'], 'uv', 'Plastique', 'Un seul câble rétractable et trois embouts pour recharger la plupart des téléphones.', { tiers: T4, maxDirectQty: 200 }],
+  ['Sacoche pour ordinateur', 'sacs-loisirs', 'laptopbag', 85, 43, 'Gris,Noir,Marine', ['Unique'], 'dtf,broderie', 'Polyester', 'Compartiment matelassé, poche avant zippée et bandoulière réglable.', { tiers: T3 }],
+  ['Bloc-notes écologique', 'bureau', 'ecopad', 13, 5, 'Naturel,Vert,Turquoise', ['Unique'], 'uv,serigraphie', 'Papier recyclé', 'Petit bloc à spirale en papier recyclé, livré avec son stylo en bambou.', { tiers: T4, maxDirectQty: 300 }],
+  ['Parapluie automatique', 'sacs-loisirs', 'umbrella', 42, 19, 'Marine,Noir,Rouge,Jaune', ['Unique'], 'serigraphie,dtf', 'Polyester', 'Ouverture automatique, structure renforcée contre le vent et poignée courbée.', { isNew: 1, tiers: T3 }],
+  ['Porte-clés rectangulaire', 'accessoires', 'keyring', 7.5, 2.4, 'Noir,Rouge,Marine,Orange', ['Unique'], 'uv', 'Métal', 'Porte-clés à plaque lisse, facile à marquer d’un logo ou d’un prénom.', { tiers: T4, maxDirectQty: 500 }],
+  ['Enceinte sans fil', 'technologie', 'speaker', 79, 40, 'Turquoise,Noir,Rouge', ['Unique'], 'uv', 'Tissu et plastique', 'Enceinte portable à connexion Bluetooth, avec dragonne de transport.', { tiers: T4 }],
+  ['Badge et tour de cou', 'communication', 'lanyard', 6, 2, 'Rose,Marine,Noir,Turquoise', ['Unique'], 'uv,sublimation', 'Polyester', 'Badge imprimé, pochette transparente et cordon de couleur. Idéal pour un salon.', { tiers: T4, maxDirectQty: 500 }],
+  ['Calendrier de bureau', 'communication', 'calendar', 18, 6, 'Marine,Rose,Turquoise', ['Unique'], 'uv', 'Papier', 'Calendrier chevalet à spirale. Votre visuel occupe le haut de la page.', { isNew: 1, tiers: T4, maxDirectQty: 200 }],
+  ['Sac de sport', 'sacs-loisirs', 'sportbag', 74, 37, 'Rouge,Noir,Marine', ['Unique'], 'dtf,broderie', 'Polyester', 'Grand compartiment zippé, deux poignées et fond renforcé.', { tiers: T3 }],
+  ['Chargeur sans fil', 'technologie', 'charger', 46, 22, 'Blanc,Noir', ['Unique'], 'uv', 'Plastique et silicone', 'Socle à induction pour téléphones compatibles, avec témoin lumineux.', { tiers: T4 }],
 ];
 const slugify = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const products = raw.map(([name, category, art, price, cost, colors, sizes, techniques, material, description, x], i) => {

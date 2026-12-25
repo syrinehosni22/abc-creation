@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import * as K from 'react-konva';
 import QRCode from 'qrcode';
 import { api, dt, readStore, uploadImage, writeStore } from '../lib/api.js';
-import { areaOf, artUrl, isLight, loadable, svgUrl } from '../lib/art.js';
+import { areaOf, artUrl, isLight, loadable, surfaceOf, svgUrl } from '../lib/art.js';
 import { ARABIC, FONTS, cropImage, dpi, fit, loadFonts, loadPics, nodeOf, removeBackground, snapshot, transfer, uid } from '../lib/design.js';
 import { loadImage } from '../lib/api.js';
 import { priceLine } from '../lib/domain.js';
@@ -84,7 +84,7 @@ function Studio({ p, from, line, saved, color0, settings }) {
     <div className="studio-in">
       <div className="tools-pane"><div className="tool-tabs" role="tablist">{[['text', 'Texte', 'text'], ['image', 'Image', 'image'], ['art', 'Motifs', 'shapes'], ['qr', 'QR code', 'qr'], ['layers', 'Calques', 'layers']].map(([k, l, i]) => <button key={k} role="tab" aria-selected={panel === k} onClick={() => setPanel(k)}><Icon n={i} size={22} />{l}</button>)}</div>
         <div className="tool-body">
-          {panel === 'text' && <TextPanel cur={cur} zone={zone} hex={hex} add={add} patch={patch} />}
+          {panel === 'text' && <TextPanel cur={cur} zone={zone} hex={surfaceOf(p.art, hex)} add={add} patch={patch} />}
           {panel === 'image' && <><label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); importFile(e.dataTransfer.files[0]); }}><Icon n="image" size={30} /><b>{busy ? 'Import en cours…' : 'Choisir ou déposer une image'}</b><small>PNG, JPG, WebP ou SVG, 15 Mo maximum</small><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => { importFile(e.target.files[0]); e.target.value = ''; }} /></label>{cur?.type === 'image' && <><p className={dpi(cur) < 150 ? 'note bad' : 'note good'}>{dpi(cur) < 100 ? 'Image trop petite : elle sera floue à cette taille.' : dpi(cur) < 150 ? 'Qualité moyenne à cette taille. Réduisez l’image ou choisissez un fichier plus grand.' : 'Bonne qualité à cette taille.'} <small>({dpi(cur)} points par pouce)</small></p><div className="row"><button className="btn small ghost" disabled={busy} onClick={() => replaceWith(removeBackground(cur.src))}><Icon n="wand" size={16} /> Retirer le fond</button><button className="btn small ghost" onClick={() => setModal({ type: 'crop' })}><Icon n="crop" size={16} /> Recadrer</button></div></>}</>}
           {panel === 'art' && <Cliparts add={(c) => act(async () => { const src = c.svg ? svgUrl(c.svg) : c.image, img = await loadImage(loadable(src)), w = Math.min(zone.widthCm, zone.heightCm) * 0.5; add({ type: 'clipart', src, name: c.name, w, h: w * (img.height / img.width || 1) }); })} />}
           {panel === 'qr' && <form className="form one" onSubmit={(e) => { e.preventDefault(); const text = new FormData(e.target).get('t').trim(); if (text) act(async () => { const w = Math.min(zone.widthCm, zone.heightCm) * 0.5; add({ type: 'qr', name: 'QR code', src: await QRCode.toDataURL(text, { width: 900, margin: 2, errorCorrectionLevel: 'M' }), w, h: w }); }); }}><label className="field"><span>Lien ou texte du QR code</span><input name="t" required maxLength={300} placeholder="https://" /></label><button className="btn">Ajouter le QR code</button><small>Gardez au moins 2 cm de côté et testez-le avec votre téléphone sur l’aperçu.</small></form>}
@@ -121,7 +121,7 @@ function Canvas({ p, hex, zone, els, sel, setSel, commit }) {
   const a = areaOf(p.art, zone), s = size / 400, k = a.k * s, cur = els.find((e) => e.id === sel);
   useEffect(() => { const n = cur && !cur.locked && group.current?.findOne(`#${sel}`); tr.current?.nodes(n ? [n] : []); tr.current?.getLayer()?.batchDraw(); }, [sel, els, size, pics, cur]);
   const drag = (e, el) => { const n = e.target, near = 6 / k, cx = zone.widthCm / 2, cy = zone.heightCm / 2; let x = n.x() / k, y = n.y() / k; const g = {}; if (Math.abs(x - cx) < near) { x = cx; g.v = 1; } if (Math.abs(y - cy) < near) { y = cy; g.h = 1; } x = Math.max(-el.w / 2 + 0.5, Math.min(zone.widthCm + el.w / 2 - 0.5, x)); y = Math.max(-el.h / 2 + 0.5, Math.min(zone.heightCm + el.h / 2 - 0.5, y)); n.position({ x: x * k, y: y * k }); setGuide(g); };
-  const line = isLight(hex) ? '#0b1f4b' : '#ffffff';
+  const line = isLight(surfaceOf(p.art, hex)) ? '#0b1f4b' : '#ffffff';
   return <div className="canvas" ref={box}>{size > 0 && <K.Stage width={size} height={size} onMouseDown={(e) => !e.target.draggable() && setSel(null)} onTouchStart={(e) => !e.target.draggable() && setSel(null)}>
     <K.Layer listening={false}>{bg && <K.Image image={bg} width={size} height={size} />}</K.Layer>
     <K.Layer><K.Group ref={group} x={a.cx * s} y={a.cy * s} rotation={a.rot} offsetX={a.w * s / 2} offsetY={a.h * s / 2} clipX={0} clipY={0} clipWidth={a.w * s} clipHeight={a.h * s}>
