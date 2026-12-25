@@ -6,6 +6,7 @@ import { useLoad, useShop } from '../lib/store.jsx';
 import { Failed, Icon, Loading, Picture, Price, ProductCard, Title } from '../components/ui.jsx';
 
 const TABS = [['featured=1', 'Sélection'], ['sort=sold', 'Meilleures ventes'], ['new=1', 'Nouveautés']];
+export const Stage = ({ items }) => items.map(([art, hex, cls]) => <span key={cls} className={`st ${cls}`}><Picture p={{ art, name: '', zones: [{ key: 'face', widthCm: art === 'mug' ? 8 : 30, heightCm: art === 'mug' ? 8 : 30 }] }} hex={hex} alt="" /></span>);
 export default function Home() {
   const { settings: s, categories: all } = useShop(), categories = all.filter((c) => !c.parent && c.count), [tab, setTab] = useState(0);
   const main = useLoad(() => api.get(`/products?limit=8&${TABS[tab][0]}`), [tab]);
@@ -13,6 +14,7 @@ export default function Home() {
   return <>
     <section className="hero" style={{ backgroundImage: `url(${pub('banniere.webp')})` }}><div className="wrap">
       <div className="hero-txt"><h1>Vos idées méritent de la couleur</h1><p>Textiles, mugs, sacs, carnets : composez votre visuel en ligne et voyez le prix changer en direct.</p><div className="row"><Link className="btn big" to="/boutique?customizable=1">Créer mon article</Link><Link className="btn big ghost" to="/entreprises">Devis entreprise</Link></div></div>
+      <div className="hero-art"><Stage items={[['hoodie', '#0b1f4b', 'a'], ['tote', '#ead9b8', 'b'], ['mug', '#ffffff', 'c'], ['cap', '#f7b733', 'd']]} /></div>
     </div></section>
     <section className="wrap policy">{[['truck', 'Livraison', s ? `Offerte dès ${dt(s.freeShippingFrom)}` : ''], ['card', 'Paiement', 'Par carte ou à la livraison'], ['brush', 'Éditeur en ligne', 'Prix et aperçu en direct'], ['quote', 'Devis', 'Réponse et accord en ligne']].map(([i, t, d]) => <div key={t}><span><Icon n={i} size={30} /></span><p><b>{t}</b>{d}</p></div>)}</section>
     <section className="wrap trio">
