@@ -39,6 +39,7 @@ const productSchema = new Schema({
   techniques: [String], depositRate: Number,
   allowBackorder: { type: Boolean, default: false },
   active: { type: Boolean, default: true, index: true }, featured: Boolean, isNew: Boolean,
+  supplier: { type: String, index: true }, supplierId: String,
   sold: { type: Number, default: 0 }, variants: [variant],
 }, { ...opts, suppressReservedKeysWarning: true });
 productSchema.index({ name: 'text', reference: 'text', description: 'text' });

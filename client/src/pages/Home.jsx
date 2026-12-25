@@ -8,7 +8,7 @@ import { Failed, Icon, Loading, Picture, Price, ProductCard, Title } from '../co
 const TABS = [['featured=1', 'Sélection'], ['sort=sold', 'Meilleures ventes'], ['new=1', 'Nouveautés']];
 export const Stage = ({ items }) => items.map(([art, hex, cls]) => <span key={cls} className={`st ${cls}`}><Picture p={{ art, name: '', zones: [{ key: 'face', widthCm: art === 'mug' ? 8 : 30, heightCm: art === 'mug' ? 8 : 30 }] }} hex={hex} alt="" /></span>);
 export default function Home() {
-  const { settings: s, categories } = useShop(), [tab, setTab] = useState(0);
+  const { settings: s, categories: all } = useShop(), categories = all.filter((c) => !c.parent && c.count), [tab, setTab] = useState(0);
   const main = useLoad(() => api.get(`/products?limit=8&${TABS[tab][0]}`), [tab]);
   const promo = useLoad(() => api.get('/products?promo=1&limit=4'), []), fresh = useLoad(() => api.get('/products?new=1&limit=4'), []);
   return <>

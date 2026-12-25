@@ -39,6 +39,24 @@ Connectez-vous avec le compte défini dans `.env`, l'administration est sur `/ad
 
 Avec Docker : `docker compose up --build`, après avoir créé `server/.env`.
 
+## Importer le catalogue SBCD
+
+Textes et photos appartiennent à SBCD : utilisez cette commande seulement avec son accord.
+
+```bash
+cd server
+npm run import:sbcd -- --limit=20   # essai sur 20 articles
+npm run import:sbcd                 # tout le catalogue, reprend après une coupure
+```
+
+Les articles arrivent **masqués et sans prix**. L'import écrit `server/prix-sbcd.csv` :
+
+1. Ouvrez-le dans Excel et remplissez la colonne **Prix** (TTC, en DT). Une ligne vide est ignorée.
+2. Administration, Produits, **Importer des prix (CSV)**.
+3. Cliquez sur **Mettre en ligne**.
+
+`npm run import:sbcd -- --hide-examples` masque les articles d'exemple. `--update` relit les textes et les photos sans toucher aux prix, au stock ni à la mise en ligne.
+
 ## Tests
 
 ```bash

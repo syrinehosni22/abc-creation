@@ -182,7 +182,7 @@ export function computeStats({ orders, quotes, products, from, to, unit = 'day',
     for (const v of p.variants || []) {
       const physical = v.available + v.reserved;
       stock.units += physical; stock.value += physical * (p.cost ?? 0);
-      if (v.available <= v.minStock) stock.alerts.push({ product: p.name, id: String(p._id), color: v.color, size: v.size, available: v.available, minStock: v.minStock });
+      if (v.available <= v.minStock && !(p.allowBackorder && !v.minStock)) stock.alerts.push({ product: p.name, id: String(p._id), color: v.color, size: v.size, available: v.available, minStock: v.minStock });
     }
     if (p.active && !soldIds.has(String(p._id))) stock.unsold.push(p.name);
   }
