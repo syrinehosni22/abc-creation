@@ -95,3 +95,7 @@ Le navigateur calcule le prix pour l'afficher, mais le serveur le recalcule touj
 ## Pas encore inclus
 
 Interface en arabe et en anglais, import PDF dans l'éditeur, filtres photo, groupement d'objets, connexion Google ou Facebook, points de fidélité, avis clients, blog, catalogue PDF.
+
+## Passer aux données réelles
+
+Depuis `server` : `npm run nettoyer` compte les données d'essai (articles d'exemple, commandes, devis, clients, statistiques) sans rien effacer. `npm run nettoyer -- --yes` les sauvegarde dans `server/sauvegarde-….json`, puis les efface. Les produits importés, l'équipe et les réglages sont gardés. La commande refuse de s'exécuter si le paiement réel est activé. Lancez ensuite `npm run import:sbcd`, et ne relancez pas `npm run seed` sur un catalogue vide : il recréerait les exemples.
