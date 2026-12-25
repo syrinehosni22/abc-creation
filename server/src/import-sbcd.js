@@ -3,13 +3,14 @@
 // npm run import:sbcd -- --limit=20        essai sur 20 articles
 // npm run import:sbcd -- --update          relit aussi les textes et photos des articles déjà importés
 // npm run import:sbcd -- --hide-examples   masque les articles d'exemple, sans rien importer
+// npm run import:sbcd -- --delete-all      compte les articles à effacer ; ajoutez --yes pour les effacer vraiment
 // Les prix, le stock, les couleurs et la mise en ligne d'un article déjà importé ne sont jamais modifiés.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import mongoose from 'mongoose';
 import { config } from './config.js';
-import { Category, Product, Settings } from './models/index.js';
+import { Category, Order, Product, Quote, Settings, StockMovement } from './models/index.js';
 import * as seed from './seed-data.js';
 import { categoryArt, decodeName, mapProduct, slug } from './suppliers/sbcd.js';
 
@@ -41,10 +42,19 @@ try {
   if (has('--hide-examples')) {
     const r = await Product.updateMany({ reference: { $in: seed.products.map((p) => p.reference) }, supplier: { $exists: false } }, { active: false });
     console.log(`${r.modifiedCount} article(s) d’exemple masqué(s).`);
-  } else await run();
+  } else if (has('--delete-all')) await deleteAll();
+  else await run();
 } catch (e) { console.error('Import interrompu :', e.message, '\nRelancez la même commande : l’import reprend où il s’est arrêté.'); process.exitCode = 1; }
 await mongoose.disconnect();
 
+/** Efface tous les articles et leurs mouvements de stock. Commandes, devis, clients, designs et réglages sont gardés. */
+async function deleteAll() {
+  const [articles, open, waiting] = await Promise.all([Product.countDocuments(), Order.countDocuments({ status: { $in: ['received', 'confirmed', 'proof', 'preparing'] } }), Quote.countDocuments({ status: { $in: ['received', 'pricing', 'sent'] } })]);
+  console.log(`Base : ${mongoose.connection.name}\n${articles} article(s) dans le catalogue. ${open} commande(s) et ${waiting} devis en cours, qui seront gardés.`);
+  if (!has('--yes')) return console.log('Rien n’a été effacé. Pour effacer définitivement les articles : npm run import:sbcd -- --delete-all --yes');
+  const r = await Product.deleteMany({}); await StockMovement.deleteMany({});
+  console.log(`${r.deletedCount} article(s) effacé(s). Lancez maintenant : npm run import:sbcd`);
+}
 async function run() {
   await fs.mkdir(UPLOADS, { recursive: true }); for (const f of await fs.readdir(UPLOADS)) files.add(f);
   // la gravure est très utilisée chez SBCD : elle est ajoutée aux techniques si elle manque

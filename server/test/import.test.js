@@ -37,4 +37,7 @@ test('import, reprise, prix, mise en ligne', async () => {
   assert.equal((await api('POST', '/admin/products/publish-ready')).published, 1); const shop = await api('GET', '/products?cat=stylos'); assert.equal(shop.total, 1); assert.equal(shop.items[0].supplier, undefined); assert.equal((await api('GET', '/categories')).find((c) => c.slug === 'stylos').count, 1);
   await run('--update'); assert.equal((await M.Product.findOne({ reference: 'E19428' })).price, 2.35); await run('--hide-examples'); assert.equal((await api('GET', '/products')).total, 1);
   assert.equal((await api('GET', '/admin/stats')).stock.alerts.filter((x) => x.product.startsWith('Stylo')).length, 0);
+  assert.match((await run('--delete-all')).o, /Rien n’a été effacé/); assert.equal(await M.Product.countDocuments(), 6);
+  const cats = await M.Category.countDocuments(); assert.match((await run('--delete-all', '--yes')).o, /6 article\(s\) effacé/); assert.equal(await M.Product.countDocuments(), 0); assert.equal(await M.Category.countDocuments(), cats); assert.equal(await M.User.countDocuments(), 1);
+  const before = hits; assert.match((await run()).o, /5 créé/); assert.equal(hits, before, 'les photos déjà téléchargées sont réutilisées');
 });
