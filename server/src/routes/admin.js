@@ -121,6 +121,8 @@ admin.patch('/products/:id/active', only, async (req, res) => {
 });
 /** Met en ligne d'un coup les articles fournisseur masqués qui ont reçu leur prix. */
 admin.post('/products/publish-ready', only, async (_q, res) => { const r = await Product.updateMany({ active: false, supplier: { $exists: true }, price: { $gt: 0 } }, { active: true }); res.json({ published: r.modifiedCount }); });
+/** Affiche dans la boutique, « Sur devis », les articles fournisseur masqués qui n'ont pas de prix. */
+admin.post('/products/publish-unpriced', only, async (_q, res) => { const r = await Product.updateMany({ active: false, supplier: { $exists: true }, price: { $not: { $gt: 0 } } }, { active: true, quoteOnly: true }); res.json({ published: r.modifiedCount }); });
 /** Import CSV. Un article connu ne change que pour les colonnes remplies ; un nouvel article exige référence, nom et prix. */
 admin.post('/products/import', only, async (req, res) => {
   const rows = list(req.body.rows).slice(0, 5000), cats = await Category.find().lean(), errors = []; let created = 0, updated = 0, skipped = 0;
@@ -130,7 +132,7 @@ admin.post('/products/import', only, async (req, res) => {
     if (price !== null && !(price >= 0)) throw new Error(`prix illisible pour ${reference}`);
     const category = r.category && cats.find((c) => c.name.toLowerCase() === str(r.category).toLowerCase())?._id;
     const set = { ...(str(r.name) && { name: str(r.name, 120) }), ...(price && { price }), ...(str(r.description) && { description: str(r.description, 4000) }), ...(category && { category }) };
-    if (await Product.exists({ reference })) { if (price === null) { skipped++; continue; } await Product.updateOne({ reference }, set); updated++; continue; }
+    if (await Product.exists({ reference })) { if (price === null) { skipped++; continue; } if (set.price) await Product.updateOne({ reference, quoteOnly: true, price: { $not: { $gt: 0 } } }, { quoteOnly: false }); await Product.updateOne({ reference }, set); updated++; continue; }
     if (!set.name || price === null) throw new Error(`${reference} est inconnu : ajoutez un nom et un prix`);
     await Product.create({ price: 0, ...set, reference, slug: `${slugify(set.name)}-${slugify(reference)}`, active: false, variants: [{ color: str(r.color, 60) || 'Blanc', size: str(r.size, 20) || 'Unique' }] }); created++;
   } catch (e) { errors.push(`Ligne ${i + 2} : ${e.message}`); }

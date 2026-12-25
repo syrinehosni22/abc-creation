@@ -24,6 +24,13 @@ before(async () => {
 after(async () => { server.close(); site.close(); await mongoose.connection.dropDatabase(); await mongoose.disconnect(); await fs.rm(dir, { recursive: true }); });
 const api = async (m, p, b) => (await fetch(base + p, { method: m, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: b && JSON.stringify(b) })).json();
 
+async function checkUnpriced() {
+  assert.equal((await api('POST', '/admin/products/publish-unpriced')).published, 4); const tee = await M.Product.findOne({ reference: 'TEE' }); assert.ok(tee.active && tee.quoteOnly);
+  const line = { product: tee._id, color: tee.variants[0].color, sizes: { [tee.variants[0].size]: 2 } }, cart = await api('POST', '/cart/price', { lines: [line] }); assert.equal(cart.quoteRequired, true); assert.equal(cart.lines[0].quoteOnly, true);
+  assert.match((await api('POST', '/orders', { lines: [line], customer: { firstName: 'A', lastName: 'B', email: 'c@t.tn', phone: '20123456' }, address: { street: 'x', city: 'y', region: 'Tunis' }, acceptTerms: true, plan: 'delivery' })).error, /devis/);
+  await api('POST', '/admin/products/import', { rows: [{ reference: 'TEE', price: '15' }] }); const sold = await M.Product.findOne({ reference: 'TEE' }); assert.deepEqual([sold.price, sold.quoteOnly, sold.active], [15, false, true]);
+  await M.Product.updateMany({ supplier: 'sbcd', reference: { $ne: 'E19428' } }, { active: false, quoteOnly: false, price: 0 });
+}
 test('import, reprise, prix, mise en ligne', async () => {
   const a = await run(); assert.equal(a.code, 0, a.o); assert.match(a.o, /5 créé\(s\).*1 photo\(s\) manquante/);
   const pen = await M.Product.findOne({ reference: 'E19428' }); assert.equal(pen.art, 'pen'); assert.equal(pen.active, false); assert.deepEqual(pen.variants.map((v) => v.color), ['Noir', 'Marine', 'Vert']); assert.deepEqual([...pen.techniques], ['gravure', 'uv']); assert.equal(pen.photos.length, 2); assert.match(pen.description, /\nMarquage : Impression/);
@@ -34,7 +41,7 @@ test('import, reprise, prix, mise en ligne', async () => {
   assert.match(await fs.readFile(path.join(dir, 'prix.csv'), 'utf8'), /"E19428";"Stylo en liège";"Stylos écologiques";\r\n|"E19428";"Stylo en liège";"Stylos écologiques";/);
   const r = await api('POST', '/admin/products/import', { rows: [{ reference: 'E19428', price: '2,350' }, { reference: 'TEE', price: '' }, { reference: 'X9', price: 'abc' }] }); assert.deepEqual([r.updated, r.skipped, r.errors.length], [1, 1, 1]);
   const after = await M.Product.findOne({ reference: 'E19428' }); assert.equal(after.price, 2.35); assert.ok(after.description.length > 20, 'la description est gardée');
-  assert.equal((await api('POST', '/admin/products/publish-ready')).published, 1); const shop = await api('GET', '/products?cat=stylos'); assert.equal(shop.total, 1); assert.equal(shop.items[0].supplier, undefined); assert.equal((await api('GET', '/categories')).find((c) => c.slug === 'stylos').count, 1);
+  assert.equal((await api('POST', '/admin/products/publish-ready')).published, 1); await checkUnpriced(); const shop = await api('GET', '/products?cat=stylos'); assert.equal(shop.total, 1); assert.equal(shop.items[0].supplier, undefined); assert.equal((await api('GET', '/categories')).find((c) => c.slug === 'stylos').count, 1);
   await run('--update'); assert.equal((await M.Product.findOne({ reference: 'E19428' })).price, 2.35); await run('--hide-examples'); assert.equal((await api('GET', '/products')).total, 1);
   assert.equal((await api('GET', '/admin/stats')).stock.alerts.filter((x) => x.product.startsWith('Stylo')).length, 0);
   assert.match((await run('--delete-all')).o, /Rien n’a été effacé/); assert.equal(await M.Product.countDocuments(), 6);
