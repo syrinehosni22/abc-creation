@@ -5,7 +5,7 @@ import { useAction, useShop } from '../lib/store.jsx';
 import { Failed, Icon, Picture, Price } from './ui.jsx';
 
 function Search() {
-  const nav = useNavigate(), { categories } = useShop();
+  const nav = useNavigate(), { categories: all } = useShop(), categories = all.filter((c) => !c.parent && c.count);
   const [q, setQ] = useState(''), [cat, setCat] = useState(''), [hits, setHits] = useState([]), [open, setOpen] = useState(false), box = useRef(null);
   useEffect(() => { if (q.trim().length < 2) { setHits([]); return; } const t = setTimeout(() => api.get(`/products?limit=5&q=${encodeURIComponent(q.trim())}${cat && `&cat=${cat}`}`).then((r) => setHits(r.items)).catch(() => setHits([])), 220); return () => clearTimeout(t); }, [q, cat]);
   const go = (e) => { e.preventDefault(); setOpen(false); nav(`/boutique?${new URLSearchParams({ ...(q && { q: q.trim() }), ...(cat && { cat }) })}`); };
@@ -17,7 +17,7 @@ function Search() {
   </form>;
 }
 export default function Layout() {
-  const { user, settings: s, categories, count, fav, failed, reload } = useShop(), loc = useLocation();
+  const { user, settings: s, categories: all, count, fav, failed, reload } = useShop(), loc = useLocation(), categories = all.filter((c) => !c.parent && c.count);
   const [menu, setMenu] = useState(false), [cats, setCats] = useState(false);
   useEffect(() => { setMenu(false); setCats(false); window.scrollTo(0, 0); }, [loc.pathname]);
   if (failed) return <main className="wrap"><Failed error={failed} retry={reload} /></main>;

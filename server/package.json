@@ -11,7 +11,8 @@
     "dev": "node --watch --env-file=.env src/index.js",
     "start": "node --env-file-if-exists=.env src/index.js",
     "seed": "node --env-file-if-exists=.env src/seed.js",
-    "test": "node --test --test-reporter=spec test/*.test.js"
+    "test": "node --test --test-reporter=spec test/*.test.js",
+    "import:sbcd": "node --env-file-if-exists=.env src/import-sbcd.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

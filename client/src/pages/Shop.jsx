@@ -7,6 +7,11 @@ import { asset } from '../lib/api.js';
 import { artUrl } from '../lib/art.js';
 import { Empty, Failed, Flags, Icon, Loading, Pager, Picture, Price, ProductCard, Qty } from '../components/ui.jsx';
 
+/** Catégories ; les sous-catégories s'ouvrent le long de la branche choisie. */
+function Tree({ all, parent = null, open, current, pick, level = 0 }) {
+  const branch = []; for (let c = open; c; c = all.find((x) => x._id === c.parent)) branch.push(c._id);
+  return all.filter((c) => (c.parent || null) === parent && c.count > 0).map((c) => <li key={c.slug}><button style={{ paddingLeft: level * 16 }} aria-pressed={current === c.slug} onClick={() => pick(c.slug)}>{c.name}<small>{c.count}</small></button>{branch.includes(c._id) && <ul><Tree all={all} parent={c._id} open={open} current={current} pick={pick} level={level + 1} /></ul>}</li>);
+}
 export function Catalogue() {
   const [params, setParams] = useSearchParams(), f = Object.fromEntries(params), { categories, settings } = useShop(), [open, setOpen] = useState(false);
   const { data, error, loading, reload } = useLoad(() => api.get(`/products${query(f)}`), [params.toString()]), facets = useLoad(() => api.get('/facets'), []);
@@ -15,7 +20,7 @@ export function Catalogue() {
   const active = Object.keys(f).filter((k) => !['page', 'sort'].includes(k));
   return <div className="wrap shop"><nav className="crumbs"><Link to="/">Accueil</Link> / {title}</nav>
     <aside className={open ? 'open' : ''}><button className="btn ghost filter-btn" aria-expanded={open} onClick={() => setOpen(!open)}>Filtres{active.length ? ` (${active.length})` : ''}</button><div className="filters">
-      <h2>Catégories</h2><ul>{[{ slug: '', name: 'Toutes' }, ...categories].map((c) => <li key={c.slug}><button aria-pressed={(f.cat || '') === c.slug} onClick={() => set({ cat: c.slug })}>{c.name}{c.count != null && <small>{c.count}</small>}</button></li>)}</ul>
+      <h2>Catégories</h2><ul><li><button aria-pressed={!f.cat} onClick={() => set({ cat: '' })}>Toutes</button></li><Tree all={categories} open={cat} current={f.cat} pick={(slug) => set({ cat: slug })} /></ul>
       <h2>Prix (DT)</h2><form className="row" key={`${f.min}${f.max}`} onSubmit={(e) => { e.preventDefault(); const d = new FormData(e.target); set({ min: d.get('min'), max: d.get('max') }); }}><input name="min" type="number" min="0" placeholder="Min" aria-label="Prix minimum" defaultValue={f.min} /><input name="max" type="number" min="0" placeholder="Max" aria-label="Prix maximum" defaultValue={f.max} /><button className="btn small">OK</button></form>
       <h2>Couleur</h2><div className="swatches">{facets.data?.colors.map((c) => <button key={c.color} title={c.color} aria-label={c.color} aria-pressed={f.color === c.color} style={{ background: c.hex }} onClick={() => set({ color: f.color === c.color ? '' : c.color })} />)}</div>
       <h2>Technique</h2><select aria-label="Technique" value={f.tech || ''} onChange={(e) => set({ tech: e.target.value })}><option value="">Toutes</option>{settings?.techniques.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select>
@@ -42,9 +47,9 @@ function Detail({ p }) {
   const price = priceLine(p, line, settings), big = price.qty > p.maxDirectQty || p.quoteOnly, short = !p.allowBackorder && !big && variants.some((v) => (sizes[v.size] || 0) > v.available), out = !p.allowBackorder && !p.quoteOnly && variants.every((v) => v.available <= 0);
   const add = (then) => { if (!price.qty) return toast('Indiquez une quantité pour au moins une taille.', true); addLine(line); toast(`${p.name} ajouté au panier.`); if (then) nav(then); };
   return <div className="wrap"><nav className="crumbs"><Link to="/">Accueil</Link> / <Link to={`/boutique?cat=${p.category?.slug}`}>{p.category?.name}</Link> / {p.name}</nav>
-    <div className="detail"><div className="gallery"><div className="shot">{photo ? <span className="pic"><img src={asset(photo)} alt={p.name} /></span> : <Picture p={p} hex={hex} view={view} />}<Flags p={p} /></div>
+    <div className="detail"><div className="gallery"><div className="shot">{photo ? <span className="pic photo"><img src={asset(photo)} alt={p.name} /></span> : <Picture p={p} hex={hex} view={view} />}<Flags p={p} /></div>
       <div className="thumbs">{p.photos.map((u) => <button key={u} aria-label="Voir cette photo" aria-pressed={photo === u} onClick={() => setPhoto(u)}><img src={asset(u)} alt="" /></button>)}{(p.photos.length ? [] : views.length > 1 ? views : []).map((z) => <button key={z.key} aria-pressed={view === z.key} aria-label={z.label} onClick={() => setView(z.key)}><img src={artUrl(p.art, hex, z.key)} alt="" /></button>)}</div></div>
-      <div className="buy"><h1>{p.name}</h1><p className="muted">Référence {p.reference}</p><Price p={p} /><p>{p.description}</p>
+      <div className="buy"><h1>{p.name}</h1><p className="muted">Référence {p.reference}</p><Price p={p} /><p className="pre">{p.description}</p>
         <dl className="specs">{p.material && <><dt>Matière</dt><dd>{p.material}</dd></>}{p.leadTime && <><dt>Délai indicatif</dt><dd>{p.leadTime}</dd></>}<dt>Marquage</dt><dd>{p.customizable ? p.techniques.map((k) => settings.techniques.find((t) => t.key === k)?.label).filter(Boolean).join(', ') : 'Non proposé'}</dd></dl>
         <fieldset><legend>Couleur : {color}</legend><div className="swatches big">{colors.map(([c, h]) => <button key={c} type="button" aria-label={c} title={c} aria-pressed={c === color} style={{ background: h }} onClick={() => { setColor(c); setPhoto(null); }} />)}</div></fieldset>
         {p.options.length > 0 && <fieldset><legend>{p.optionName || 'Option'}</legend><div className="chips">{p.options.map((o) => <button key={o.label} type="button" aria-pressed={o.label === option} onClick={() => setOption(o.label)}>{o.label}{o.extra > 0 && ` (+${dt(o.extra)})`}</button>)}</div></fieldset>}

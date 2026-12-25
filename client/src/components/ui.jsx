@@ -17,7 +17,7 @@ export const Icon = ({ n, size = 20 }) => <svg className="ic" width={size} heigh
 /** Photo du produit, ou illustration teintée portant la plume du logo. */
 export function Picture({ p, hex, preview, print = true, view = 'face', alt }) {
   if (preview) return <span className="pic"><img src={preview} alt={alt || p.name} /></span>;
-  if (p.photos?.length) return <span className="pic"><img src={asset(p.photos[0])} alt={alt || p.name} loading="lazy" /></span>;
+  if (p.photos?.length) return <span className="pic photo"><img src={asset(p.photos[0])} alt={alt || p.name} loading="lazy" /></span>;
   const color = hex || p.hex || p.variants?.[0]?.hex || '#ffffff';
   const zone = p.zones?.find?.((z) => z.key === view) || p.zones?.[0];
   const a = print && p.customizable !== false && zone?.widthCm && areaOf(p.art, zone), w = a && Math.min(a.w, a.h * 2.4) * 0.92;

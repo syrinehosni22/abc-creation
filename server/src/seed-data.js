@@ -15,6 +15,7 @@ export const settings = {
     { key: 'serigraphie', label: 'Sérigraphie', description: 'L’encre passe à travers un écran, une couleur à la fois. Économique pour les grandes quantités.', ratePerCm2: 0.02, minimum: 4 },
     { key: 'sublimation', label: 'Sublimation', description: 'L’encre pénètre la matière. Couleurs vives sur mugs et textiles clairs en polyester.', ratePerCm2: 0.04, minimum: 4 },
     { key: 'uv', label: 'Impression UV', description: 'L’encre est séchée par lumière UV, directement sur l’objet. Précise sur les petites surfaces rigides.', ratePerCm2: 0.08, minimum: 2 },
+    { key: 'gravure', label: 'Gravure laser', description: 'Le laser marque la matière en profondeur, sans encre. Très durable sur métal, bois et cuir.', ratePerCm2: 0.1, minimum: 2 },
   ],
   terms: 'TEXTE À COMPLÉTER. Indiquez ici vos conditions générales de vente : identité de l’entreprise, prix et taxes, avance obligatoire sur les articles personnalisés et sort de cette avance en cas d’annulation, délais, livraison, retours, garanties, données personnelles et litiges. Faites relire ce texte par un juriste.',
   faq: [
@@ -69,6 +70,7 @@ const raw = [
   ['Chargeur sans fil', 'technologie', 'charger', 46, 22, 'Blanc,Noir', ['Unique'], 'uv', 'Plastique et silicone', 'Socle à induction pour téléphones compatibles, avec témoin lumineux.', { tiers: T4 }],
 ];
 const slugify = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const zones = Object.fromEntries(Object.entries({ ...Z, polo: Z.tee }).map(([art, list]) => [art, list.map(([key, label, widthCm, heightCm]) => ({ key, label, widthCm, heightCm }))]));
 export const products = raw.map(([name, category, art, price, cost, colors, sizes, techniques, material, description, x], i) => {
   const { options = [], tiers = [], ...rest } = x;
   return {

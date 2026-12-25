@@ -23,15 +23,16 @@ const PUBLIC_SETTINGS = ['shopName', 'phone', 'whatsapp', 'email', 'address', 'h
 shop.get('/settings', async (_q, res) => { const s = await getSettings(); res.json(Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, s[k]]))); });
 shop.get('/categories', async (_q, res) => {
   const [cats, counts] = await Promise.all([Category.find().sort('order name').lean(), Product.aggregate([{ $match: { active: true } }, { $group: { _id: '$category', n: { $sum: 1 } } }])]);
-  res.json(cats.map((c) => ({ ...c, count: counts.find((x) => String(x._id) === String(c._id))?.n || 0 })));
+  const own = (c) => counts.find((x) => String(x._id) === String(c._id))?.n || 0, total = (c) => cats.filter((x) => String(x.parent) === String(c._id)).reduce((s, x) => s + total(x), own(c));
+  res.json(cats.map((c) => ({ ...c, count: total(c) })));
 });
-const publicProduct = ({ cost, sold, ...p }) => ({ ...p, currentPrice: currentPrice(p), variants: p.variants.map(({ reserved, minStock, ...v }) => v) });
+const publicProduct = ({ cost, sold, supplier, supplierId, ...p }) => ({ ...p, currentPrice: currentPrice(p), variants: p.variants.map(({ reserved, minStock, ...v }) => v) });
 
 shop.get('/products', async (req, res) => {
   const q = req.query, f = { active: true };
   if (q.cat) {
-    const c = await Category.findOne({ slug: str(q.cat) }).lean();
-    f.category = c ? { $in: [c._id, ...(await Category.find({ parent: c._id }).distinct('_id'))] } : null;
+    const all = await Category.find().select('slug parent').lean(), c = all.find((x) => x.slug === str(q.cat)), under = (x) => [x._id, ...all.filter((y) => String(y.parent) === String(x._id)).flatMap(under)];
+    f.category = c ? { $in: under(c) } : null;
   }
   if (q.q) f.$or = ['name', 'reference', 'description', 'material'].map((k) => ({ [k]: rx(q.q) }));
   if (q.color) f['variants.color'] = str(q.color);

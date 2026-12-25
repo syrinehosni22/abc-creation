@@ -26,7 +26,7 @@ async function stats(q) {
   if (unit === 'day' && end - start > 400 * 864e5) fail(400, 'Choisissez un affichage par mois pour une période de plus d’un an.');
   const [orders, quotes, products, s] = await Promise.all([
     Order.find().select('status createdAt totals payments customer items.name items.category items.qty items.total items.product fromQuote').lean(),
-    Quote.find().select('status createdAt').lean(), Product.find().select('name active cost variants').lean(), getSettings()]);
+    Quote.find().select('status createdAt').lean(), Product.find().select('name active cost variants allowBackorder').lean(), getSettings()]);
   return computeStats({ orders, quotes, products, from: start, to: end, unit, vatRate: s.vatRate });
 }
 admin.get('/stats', async (req, res) => res.json(await stats(req.query)));
@@ -96,6 +96,7 @@ function productBody(b) {
     techniques: list(b.techniques).map((t) => str(t, 40)), depositRate: b.depositRate === '' || b.depositRate == null ? null : Math.min(100, Math.max(1, num(b.depositRate))), allowBackorder: !!b.allowBackorder, active: !!b.active, featured: !!b.featured, isNew: !!b.isNew,
   };
   if (!p.name || !p.reference || p.price < 0) fail(400, 'Le nom, la référence et le prix sont obligatoires.');
+  if (p.active && !p.price && !p.quoteOnly) fail(400, 'Indiquez un prix, ou « Uniquement sur devis », avant de mettre ce produit en ligne.');
   if (p.customizable && (!p.zones.length || !p.techniques.length)) fail(400, 'Un produit personnalisable exige au moins une zone et une technique.');
   return p;
 }
@@ -112,17 +113,28 @@ admin.put('/products/:id', only, async (req, res) => {
   for (const w of wanted) { const v = w._id && p.variants.id(w._id); if (v) { v.color = w.color; v.hex = w.hex; v.size = w.size; v.extra = w.extra; v.minStock = w.minStock; } else { const { _id, ...n } = w; p.variants.push(n); } }
   p.set(body); await p.save(); res.json(p);
 });
-admin.patch('/products/:id/active', only, async (req, res) => { await Product.updateOne({ _id: id(req.params.id) }, { active: !!req.body.active }); res.json({ ok: true }); });
-/** Import : tableau d'objets lus depuis un CSV par l'administration. Met à jour prix et descriptions par référence. */
+const READY = { $or: [{ price: { $gt: 0 } }, { quoteOnly: true }] };
+admin.patch('/products/:id/active', only, async (req, res) => {
+  const active = !!req.body.active, r = await Product.updateOne({ _id: id(req.params.id), ...(active && READY) }, { active });
+  if (!r.matchedCount) fail(409, 'Indiquez d’abord un prix, ou « Uniquement sur devis ».');
+  res.json({ ok: true });
+});
+/** Met en ligne d'un coup les articles fournisseur masqués qui ont reçu leur prix. */
+admin.post('/products/publish-ready', only, async (_q, res) => { const r = await Product.updateMany({ active: false, supplier: { $exists: true }, price: { $gt: 0 } }, { active: true }); res.json({ published: r.modifiedCount }); });
+/** Import CSV. Un article connu ne change que pour les colonnes remplies ; un nouvel article exige référence, nom et prix. */
 admin.post('/products/import', only, async (req, res) => {
-  const rows = list(req.body.rows).slice(0, 2000), cats = await Category.find().lean(); let created = 0, updated = 0; const errors = [];
+  const rows = list(req.body.rows).slice(0, 5000), cats = await Category.find().lean(), errors = []; let created = 0, updated = 0, skipped = 0;
   for (const [i, r] of rows.entries()) try {
-    const reference = str(r.reference, 40), name = str(r.name, 120), price = num(String(r.price ?? '').replace(',', '.'), NaN);
-    if (!reference || !name || !(price >= 0)) throw new Error('référence, nom ou prix manquant');
-    const category = cats.find((c) => c.name.toLowerCase() === str(r.category).toLowerCase())?._id, set = { name, price, description: str(r.description, 4000), ...(category && { category }) };
-    if (await Product.exists({ reference })) { await Product.updateOne({ reference }, set); updated++; } else { await Product.create({ ...set, reference, slug: `${slugify(name)}-${slugify(reference)}`, active: false, variants: [{ color: str(r.color, 60) || 'Blanc', size: str(r.size, 20) || 'Unique' }] }); created++; }
+    const reference = str(r.reference, 40), raw = str(r.price, 20).replace(/\s|DT/gi, '').replace(',', '.'), price = raw === '' ? null : num(raw, NaN);
+    if (!reference) throw new Error('référence manquante');
+    if (price !== null && !(price >= 0)) throw new Error(`prix illisible pour ${reference}`);
+    const category = r.category && cats.find((c) => c.name.toLowerCase() === str(r.category).toLowerCase())?._id;
+    const set = { ...(str(r.name) && { name: str(r.name, 120) }), ...(price && { price }), ...(str(r.description) && { description: str(r.description, 4000) }), ...(category && { category }) };
+    if (await Product.exists({ reference })) { if (price === null) { skipped++; continue; } await Product.updateOne({ reference }, set); updated++; continue; }
+    if (!set.name || price === null) throw new Error(`${reference} est inconnu : ajoutez un nom et un prix`);
+    await Product.create({ price: 0, ...set, reference, slug: `${slugify(set.name)}-${slugify(reference)}`, active: false, variants: [{ color: str(r.color, 60) || 'Blanc', size: str(r.size, 20) || 'Unique' }] }); created++;
   } catch (e) { errors.push(`Ligne ${i + 2} : ${e.message}`); }
-  res.json({ created, updated, errors });
+  res.json({ created, updated, skipped, errors });
 });
 admin.post('/uploads', only, upload.single('file'), async (req, res) => res.status(201).json({ url: await saveImage(req.file) }));
 admin.post('/stock', async (req, res) => { const b = req.body; await adjust({ product: id(b.product), variant: id(b.variant), kind: ['in', 'out', 'inventory'].includes(b.kind) ? b.kind : fail(400, 'Type de mouvement invalide.'), qty: num(b.qty, -1), reason: str(b.reason), author: who(req) }); res.json({ ok: true }); });
