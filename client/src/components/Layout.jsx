@@ -1,0 +1,60 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { api, DEMO, dt, pub } from '../lib/api.js';
+import { useAction, useShop } from '../lib/store.jsx';
+import { Failed, Icon, Picture, Price } from './ui.jsx';
+
+function Search() {
+  const nav = useNavigate(), { categories } = useShop();
+  const [q, setQ] = useState(''), [cat, setCat] = useState(''), [hits, setHits] = useState([]), [open, setOpen] = useState(false), box = useRef(null);
+  useEffect(() => { if (q.trim().length < 2) { setHits([]); return; } const t = setTimeout(() => api.get(`/products?limit=5&q=${encodeURIComponent(q.trim())}${cat && `&cat=${cat}`}`).then((r) => setHits(r.items)).catch(() => setHits([])), 220); return () => clearTimeout(t); }, [q, cat]);
+  const go = (e) => { e.preventDefault(); setOpen(false); nav(`/boutique?${new URLSearchParams({ ...(q && { q: q.trim() }), ...(cat && { cat }) })}`); };
+  return <form className="search" role="search" onSubmit={go} ref={box} onBlur={(e) => !box.current.contains(e.relatedTarget) && setOpen(false)} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+    <select aria-label="Catégorie" value={cat} onChange={(e) => setCat(e.target.value)}><option value="">Toutes les catégories</option>{categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select>
+    <input type="search" placeholder="Rechercher un produit" aria-label="Rechercher un produit" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} />
+    <button className="btn" aria-label="Rechercher"><Icon n="search" /></button>
+    {open && hits.length > 0 && <div className="hits">{hits.map((p) => <Link key={p.slug} to={`/produit/${p.slug}`} onClick={() => { setOpen(false); setQ(''); }}><Picture p={p} /><span>{p.name}<Price p={p} /></span></Link>)}</div>}
+  </form>;
+}
+export default function Layout() {
+  const { user, settings: s, categories, count, fav, failed, reload } = useShop(), loc = useLocation();
+  const [menu, setMenu] = useState(false), [cats, setCats] = useState(false);
+  useEffect(() => { setMenu(false); setCats(false); window.scrollTo(0, 0); }, [loc.pathname]);
+  if (failed) return <main className="wrap"><Failed error={failed} retry={reload} /></main>;
+  return <>
+    <a className="skip" href="#contenu">Aller au contenu</a>
+    <div className="topbar"><div className="wrap"><span>{s ? `Livraison offerte dès ${dt(s.freeShippingFrom)} d’achat` : ' '}</span><nav aria-label="Compte">{user ? <><Link to="/compte">{user.firstName || 'Mon compte'}</Link>{user.role !== 'client' && <Link to="/admin">Administration</Link>}</> : <><Link to="/connexion">Connexion</Link><Link to="/inscription">Créer un compte</Link></>}<Link to="/contact">Contact</Link></nav></div></div>
+    <header className="head"><div className="wrap">
+      <button className="burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon n={menu ? 'close' : 'menu'} size={24} /></button>
+      <Link to="/" className="logo" aria-label="ABC Creation, accueil"><img src={pub("logo.webp")} alt="ABC Creation, Creative Print" width="640" height="343" /></Link>
+      <Search />
+      <div className="tools"><Link to="/favoris" aria-label={`Favoris, ${fav.length}`}><Icon n="heart" size={24} />{fav.length > 0 && <b>{fav.length}</b>}</Link><Link to={user ? '/compte' : '/connexion'} aria-label="Mon compte" className="acc"><Icon n="user" size={24} /></Link><Link to="/panier" aria-label={`Panier, ${count} article${count > 1 ? 's' : ''}`}><Icon n="cart" size={26} />{count > 0 && <b>{count}</b>}</Link></div>
+    </div></header>
+    <div className={menu ? 'bar open' : 'bar'}><div className="wrap">
+      <div className="cats" onMouseLeave={() => setCats(false)}><button aria-expanded={cats} onClick={() => setCats(!cats)} onMouseEnter={() => matchMedia('(hover:hover)').matches && setCats(true)}><Icon n="menu" /> Catégories</button>{(cats || menu) && <ul>{categories.map((c) => <li key={c.slug}><Link to={`/boutique?cat=${c.slug}`} onClick={() => { setCats(false); setMenu(false); }}><i style={{ background: c.color }} />{c.name}<small>{c.count}</small></Link></li>)}</ul>}</div>
+      <nav aria-label="Principale"><NavLink to="/" end>Accueil</NavLink><NavLink to="/boutique" end>Boutique</NavLink><Link to="/boutique?customizable=1">Personnaliser</Link><Link to="/boutique?promo=1">Promotions</Link><NavLink to="/entreprises">Entreprises</NavLink><NavLink to="/aide">Aide</NavLink></nav>
+    </div></div>
+    <main id="contenu"><Outlet /></main>
+    <Footer s={s} />
+    {DEMO && <DemoBar />}
+  </>;
+}
+function DemoBar() {
+  const { user, signIn, signOut, toast } = useShop(), nav = useNavigate();
+  const as = async (role) => { signOut(); signIn(await api.post('/auth/demo', { role })); nav(role === 'admin' ? '/admin' : '/compte'); toast(role === 'admin' ? 'Vous êtes connecté comme administrateur.' : 'Vous êtes connecté comme client.'); };
+  return <div className="demobar"><span>Aperçu : produits, prix et clients fictifs</span><button onClick={() => as('admin')} disabled={user?.role === 'admin'}>Voir l’administration</button><button onClick={() => as('client')} disabled={user?.role === 'client'}>Voir l’espace client</button></div>;
+}
+function Footer({ s }) {
+  const [email, setEmail] = useState(''), [act, busy] = useAction();
+  const info = s && [['pin', s.address], ['phone', s.phone && `${s.phone}`], ['mail', s.email], ['clock', s.hours]].filter(([, v]) => v);
+  return <footer className="foot">
+    <div className="wrap cols">
+      <div><img src={pub("logo.webp")} alt="ABC Creation" width="190" /><ul className="info">{info?.map(([i, v]) => <li key={i}><Icon n={i} />{v}</li>)}</ul>{s?.whatsapp && <a className="btn small" href={`https://wa.me/${s.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">Écrire sur WhatsApp</a>}</div>
+      <div><h3>Mon compte</h3><Link to="/compte">Mes commandes</Link><Link to="/compte/devis">Mes devis</Link><Link to="/compte/designs">Mes designs</Link><Link to="/favoris">Mes favoris</Link></div>
+      <div><h3>Boutique</h3><Link to="/boutique">Tous les produits</Link><Link to="/boutique?promo=1">Promotions</Link><Link to="/boutique?new=1">Nouveautés</Link><Link to="/entreprises">Devis entreprise</Link></div>
+      <div><h3>Informations</h3><Link to="/aide">Questions fréquentes</Link><Link to="/conditions">Conditions générales</Link><Link to="/contact">Nous contacter</Link></div>
+    </div>
+    <div className="wrap news"><div><h3>Recevez nos nouveautés</h3><p>Nouveaux produits et promotions, par e-mail.</p></div><form onSubmit={(e) => { e.preventDefault(); act(async () => { await api.post('/newsletter', { email }); setEmail(''); }, 'Votre inscription est enregistrée.'); }}><input type="email" required aria-label="Votre e-mail" placeholder="Votre e-mail" value={email} onChange={(e) => setEmail(e.target.value)} /><button className="btn" disabled={busy}>S’inscrire</button></form></div>
+    <div className="wrap legal">© {new Date().getFullYear()} ABC Creation, Creative Print</div>
+  </footer>;
+}

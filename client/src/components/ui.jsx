@@ -1,0 +1,63 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { areaOf, artUrl, isLight } from '../lib/art.js';
+import { asset, dt, pub } from '../lib/api.js';
+import { useShop } from '../lib/store.jsx';
+import { promoActive } from '../lib/domain.js';
+
+const P = {
+  cart: 'M3 4h2.5l2.2 11.2a1.5 1.5 0 0 0 1.5 1.3h7.9a1.5 1.5 0 0 0 1.5-1.2L20.5 8H6.4M9.5 20.5h.01M17 20.5h.01', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c.6-4 3.8-6 8-6s7.400 2 8 6', search: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500 21 21', heart: 'M12 20.500C5 15.500 3 11.500 3.500 8.500 4.200 4.500 9.500 3.500 12 8c2.500-4.500 7.800-3.500 8.500.5.5 3-1.500 7-8.500 12z',
+  menu: 'M4 6h16M4 12h16M4 18h16', close: 'M5 5l14 14M19 5 5 19', truck: 'M2 6h12v11H2zM14 10h4l4 4v3h-8M6.500 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.500 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', card: 'M3 5.500h18v13H3zM3 10h18M7 15h4', brush: 'M20 4 9.500 14.500M9.500 14.500c-3-1-5 .5-5 3 0 1.500-1 2.500-2 3 4 1 8.500 0 8.500-4 0-.8-.5-1.500-1.500-2zM20 4l-6 9-2-2z', quote: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5',
+  right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7', down: 'M5 9l7 7 7-7', up: 'M12 20V5M5 12l7-7 7 7', check: 'M4 12.500 9.500 18 20 6.500', trash: 'M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13', phone: 'M5 3h4l2 5-2.500 1.500a12 12 0 0 0 6 6L16 13l5 2v4c0 1-1 2-2 2A16 16 0 0 1 3 5c0-1 1-2 2-2z', mail: 'M3 5.500h18v13H3zM3 6.500l9 7 9-7', pin: 'M12 21c5-6 7-9 7-12a7 7 0 1 0-14 0c0 3 2 6 7 12zM12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2',
+  text: 'M5 6V4h14v2M12 4v16M9 20h6', image: 'M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M15.500 9.500h.01', shapes: 'M8 3l5 8H3zM17 21a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 14h6v6H4z', layers: 'M12 3 2.500 8.500 12 14l9.500-5.500zM3 13l9 5.500 9-5.500', undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3', redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3', copy: 'M8 8h12v12H8zM16 8V4H4v12h4', lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', unlock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.500-2', shirt: 'M8 3 2.500 6.500 5 11l2-1v11h10V10l2 1 2.500-4.500L16 3c-1 3-7 3-8 0z', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v2M14 20h2M18 18h2v2',
+  share: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.700 10.500l6.600-4M8.700 13.500l6.600 4', save: 'M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6', chart: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6', box: 'M12 3l8.500 4.500v9L12 21l-8.500-4.500v-9zM3.500 7.500 12 12l8.500-4.500M12 12v9', users: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c.5-3.500 3-5.500 6.500-5.500s6 2 6.500 5.500M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.800c2 .7 3.200 2.500 3.500 5.200', gear: 'M12 15.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100', tag: 'M3 3h8l10 10-8 8L3 11zM7.500 7.500h.01', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', export: 'M12 3v12M7 10l5 5 5-5M4 20h16', alert: 'M12 3 2 20.500h20zM12 9.500v5M12 17.500h.01', flip: 'M12 3v18M9 7 3 17h6zM15 7l6 10h-6z', crop: 'M6 2v16h16M2 6h16v16', wand: 'M4 20 15 9M14 4v3M19 9h-3M18.500 4.500 17 6M20 14v2M9 3v2', eye: 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+};
+export const Icon = ({ n, size = 20 }) => <svg className="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>;
+
+/** Photo du produit, ou illustration teintée portant la plume du logo. */
+export function Picture({ p, hex, preview, print = true, view = 'face', alt }) {
+  if (preview) return <span className="pic"><img src={preview} alt={alt || p.name} /></span>;
+  if (p.photos?.length) return <span className="pic"><img src={asset(p.photos[0])} alt={alt || p.name} loading="lazy" /></span>;
+  const color = hex || p.hex || p.variants?.[0]?.hex || '#ffffff';
+  const zone = p.zones?.find?.((z) => z.key === view) || p.zones?.[0];
+  const a = print && p.customizable !== false && zone?.widthCm && areaOf(p.art, zone), w = a && Math.min(a.w, a.h * 2.4) * 0.92;
+  return <span className="pic"><img src={artUrl(p.art, color, view)} alt={alt || p.name} />{a && <img className="print" src={pub("feather-sm.webp")} alt="" style={{ left: `${(a.cx - w / 2) / 4}%`, top: `${(a.cy - w * 0.175) / 4}%`, width: `${w / 4}%`, transform: a.rot ? `rotate(${a.rot}deg)` : undefined, filter: isLight(color) ? undefined : 'brightness(1.35)' }} />}</span>;
+}
+export const pctOff = (p) => Math.round((1 - p.promoPrice / p.price) * 100);
+export const Price = ({ p }) => (p.quoteOnly ? <span className="price">Sur devis</span> : promoActive(p) ? <span className="price">{dt(p.promoPrice)} <del>{dt(p.price)}</del></span> : <span className="price">{dt(p.price)}</span>);
+export const Flags = ({ p }) => <span className="flags">{p.isNew && <b className="flag new">Nouveau</b>}{promoActive(p) && <b className="flag promo">-{pctOff(p)} %</b>}</span>;
+export function ProductCard({ p, wide }) {
+  const { fav, toggleFav } = useShop(), on = fav.includes(p.slug), colors = [...new Map(p.variants.map((v) => [v.color, v.hex])).entries()];
+  return <article className={wide ? 'card wide' : 'card'}>
+    <Link to={`/produit/${p.slug}`} className="card-pic"><Picture p={p} /><Flags p={p} /></Link>
+    <button className={on ? 'fav on' : 'fav'} aria-pressed={on} aria-label={on ? `Retirer ${p.name} des favoris` : `Ajouter ${p.name} aux favoris`} onClick={() => toggleFav(p.slug)}><Icon n="heart" /></button>
+    <div className="card-txt"><h3><Link to={`/produit/${p.slug}`}>{p.name}</Link></h3><Price p={p} />
+      <span className="dots" aria-label={`${colors.length} couleur${colors.length > 1 ? 's' : ''}`}>{colors.slice(0, 6).map(([c, h]) => <i key={c} style={{ background: h }} title={c} />)}{colors.length > 6 && <small>+{colors.length - 6}</small>}</span>
+      <Link className="card-go" to={p.customizable && !p.quoteOnly ? `/personnaliser/${p.slug}` : `/produit/${p.slug}`}>{p.customizable && !p.quoteOnly ? 'Personnaliser' : 'Voir le produit'}</Link></div>
+  </article>;
+}
+export const Loading = ({ what = 'Chargement' }) => <p className="loading" role="status"><span className="spin" /> {what}…</p>;
+export const Failed = ({ error, retry }) => <div className="empty" role="alert"><Icon n="alert" size={36} /><p>{error?.message || error}</p>{retry && <button className="btn" onClick={retry}>Réessayer</button>}</div>;
+export const Empty = ({ children, to, label }) => <div className="empty"><img src={pub("feather-sm.webp")} alt="" width="180" /><p>{children}</p>{to && <Link className="btn" to={to}>{label}</Link>}</div>;
+export function Field({ label, hint, wide, children, ...p }) {
+  const required = p.required ? <span aria-hidden="true"> *</span> : null;
+  return <label className={wide ? 'field wide' : 'field'}><span>{label}{required}</span>{children || (p.rows ? <textarea {...p} /> : <input {...p} />)}{hint && <small>{hint}</small>}</label>;
+}
+export const Badge = ({ tone, children }) => <span className={`badge ${tone || ''}`}>{children}</span>;
+export function Qty({ value, onChange, min = 0, max = 100000, label }) {
+  const set = (v) => onChange(Math.max(min, Math.min(max, Math.round(Number(v)) || 0)));
+  return <span className="qty"><button type="button" aria-label={`Diminuer ${label}`} onClick={() => set(value - 1)} disabled={value <= min}><Icon n="minus" size={14} /></button><input inputMode="numeric" aria-label={label} value={value} onChange={(e) => set(e.target.value.replace(/\D/g, ''))} onFocus={(e) => e.target.select()} /><button type="button" aria-label={`Augmenter ${label}`} onClick={() => set(value + 1)}><Icon n="plus" size={14} /></button></span>;
+}
+export function Dialog({ title, onClose, children, wide }) {
+  const ref = useRef(null);
+  useEffect(() => { const d = ref.current; d.showModal(); return () => d.close(); }, []);
+  return <dialog ref={ref} className={wide ? 'dialog wide' : 'dialog'} onCancel={(e) => { e.preventDefault(); onClose(); }} onMouseDown={(e) => e.target === ref.current && onClose()}><div className="dialog-in"><header><h2>{title}</h2><button className="icon" aria-label="Fermer" onClick={onClose}><Icon n="close" /></button></header>{children}</div></dialog>;
+}
+export function useConfirm() {
+  const [ask, set] = useState(null);
+  const confirm = (text, label = 'Confirmer') => new Promise((ok) => set({ text, label, ok }));
+  const end = (v) => { ask.ok(v); set(null); };
+  return [confirm, ask && <Dialog title="Confirmation" onClose={() => end(false)}><p>{ask.text}</p><div className="row end"><button className="btn ghost" onClick={() => end(false)}>Retour</button><button className="btn" onClick={() => end(true)}>{ask.label}</button></div></Dialog>];
+}
+export const Pager = ({ page, pages, go }) => pages > 1 && <nav className="pager" aria-label="Pages"><button className="icon" disabled={page <= 1} onClick={() => go(page - 1)} aria-label="Page précédente"><Icon n="left" /></button><span>Page {page} sur {pages}</span><button className="icon" disabled={page >= pages} onClick={() => go(page + 1)} aria-label="Page suivante"><Icon n="right" /></button></nav>;
+export const Title = ({ children, side }) => <div className="title"><h2>{children}</h2>{side}</div>;

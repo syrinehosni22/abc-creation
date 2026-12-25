@@ -1,0 +1,169 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
+import { Category, Clipart, ExportLog, Message, Order, Product, Promo, Quote, Settings, StockMovement, User, getSettings } from '../models/index.js';
+import { balanceOf, computeStats, paidOf, paymentStatus, preparationBlock, priceCart, round, NEXT } from '../domain.js';
+import { identify, publicUser, role } from '../services/auth.js';
+import { fail, id, isEmail, num, range, rx, slugify, str } from '../services/util.js';
+import { adjust } from '../services/stock.js';
+import { recordPayment, setStatus } from '../services/orders.js';
+import { client, mail } from '../services/mail.js';
+import { exportData, findOrders } from '../services/exports.js';
+import { renderPdf } from '../services/pdf.js';
+import { saveImage, upload } from './shop.js';
+
+export const admin = Router();
+admin.use(identify, role('admin', 'commercial'));
+const only = role('admin');
+const who = (req) => `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.email;
+
+/* ---------- Tableau de bord ---------- */
+async function stats(q) {
+  const { from, to } = range(q), end = to || new Date(), start = from || new Date(end.getTime() - 29 * 864e5);
+  if (!from) start.setHours(0, 0, 0, 0);
+  if (start > end) fail(400, 'La date de début doit précéder la date de fin.');
+  const unit = ['day', 'month', 'year'].includes(q.unit) ? q.unit : 'day';
+  if (unit === 'day' && end - start > 400 * 864e5) fail(400, 'Choisissez un affichage par mois pour une période de plus d’un an.');
+  const [orders, quotes, products, s] = await Promise.all([
+    Order.find().select('status createdAt totals payments customer items.name items.category items.qty items.total items.product fromQuote').lean(),
+    Quote.find().select('status createdAt').lean(), Product.find().select('name active cost variants').lean(), getSettings()]);
+  return computeStats({ orders, quotes, products, from: start, to: end, unit, vatRate: s.vatRate });
+}
+admin.get('/stats', async (req, res) => res.json(await stats(req.query)));
+
+/* ---------- Commandes ---------- */
+const view = (o) => { const x = o.toObject ? o.toObject({ flattenMaps: true }) : o; return { ...x, paid: paidOf(x), balance: balanceOf(x), paymentStatus: paymentStatus(x), next: NEXT[x.status], block: preparationBlock(x) }; };
+admin.get('/orders', async (req, res) => {
+  const list = await findOrders(req.query, '-items.zones -items.previews -history'), page = Math.max(1, num(req.query.page, 1)), size = 20;
+  res.json({ items: list.slice((page - 1) * size, page * size).map(view), total: list.length, page, pages: Math.max(1, Math.ceil(list.length / size)) });
+});
+admin.get('/orders.pdf', async (req, res) => { const list = (await findOrders(req.query)).slice(0, 200); if (!list.length) fail(404, 'Aucune commande pour ces filtres.'); renderPdf(res, 'invoice', list, await getSettings()); });
+const order = async (req) => await Order.findById(id(req.params.id)) || fail(404, 'Commande introuvable.');
+admin.get('/orders/:id', async (req, res) => res.json(view(await order(req))));
+admin.post('/orders/:id/status', async (req, res) => res.json(view(await setStatus(await order(req), str(req.body.status), who(req), str(req.body.note, 500)))));
+admin.post('/orders/:id/payments', async (req, res) => {
+  const o = await order(req), b = req.body, amount = round(num(b.amount)), refund = b.kind === 'refund';
+  if (!(amount > 0)) fail(400, 'Indiquez un montant positif.');
+  if (refund && req.user.role !== 'admin') fail(403, 'Seul un administrateur peut enregistrer un remboursement.');
+  if (refund && amount > paidOf(o)) fail(400, 'Le remboursement dépasse le montant payé.');
+  if (!refund && amount > balanceOf(o)) fail(400, 'Le montant dépasse le solde restant.');
+  const kind = refund ? 'refund' : paidOf(o) > 0 ? 'balance' : amount >= o.totals.total ? 'full' : 'deposit';
+  res.json(view(await recordPayment(o._id, { amount, method: str(b.method), kind, reference: str(b.reference, 80) || `MAN-${new mongoose.Types.ObjectId()}`, author: who(req) })));
+});
+admin.post('/orders/:id/check', async (req, res) => { const o = await order(req); o.visualChecked = true; o.history.push({ status: o.status, author: who(req), note: 'Visuel contrôlé' }); await o.save(); res.json(view(o)); });
+admin.post('/orders/:id/proof', async (req, res) => {
+  const o = await order(req); if (!o.totals.customized) fail(400, 'Cette commande ne contient pas d’article personnalisé.');
+  if (['shipped', 'ready', 'delivered', 'cancelled', 'returned'].includes(o.status)) fail(409, 'Il est trop tard pour envoyer un bon à tirer.');
+  o.proof = { status: 'sent', message: str(req.body.message, 1000), version: (o.proof?.version || 0) + 1, date: new Date() };
+  o.history.push({ status: o.status, author: who(req), note: `Bon à tirer n°${o.proof.version} envoyé` }); await o.save();
+  await mail(o.customer.email, `Votre visuel à valider, commande ${o.number}`, ['Vérifiez votre visuel avant la préparation de la commande.', o.proof.message], { label: 'Voir et valider', url: client(`/commande/${o.token}`) });
+  res.json(view(o));
+});
+
+/* ---------- Devis ---------- */
+admin.get('/quotes', async (req, res) => { const f = { ...range(req.query).filter }; if (req.query.status) f.status = str(req.query.status); if (req.query.q) f.$or = ['number', 'customer.lastName', 'customer.company', 'customer.email'].map((k) => ({ [k]: rx(req.query.q) })); res.json(await Quote.find(f).sort('-createdAt').select('-items.zones -items.previews').limit(300).lean()); });
+const quote = async (req) => await Quote.findById(id(req.params.id)).populate('order', 'number') || fail(404, 'Devis introuvable.');
+admin.get('/quotes/:id', async (req, res) => res.json((await quote(req)).toObject({ flattenMaps: true })));
+admin.put('/quotes/:id', async (req, res) => {
+  const q = await quote(req), b = req.body, s = await getSettings();
+  if (!['received', 'pricing'].includes(q.status)) fail(409, 'Un devis envoyé est figé.');
+  for (const i of q.items) { const x = (b.items || []).find((y) => String(y._id) === String(i._id)); if (!x) continue; const unit = num(x.unit, -1); if (unit < 0) fail(400, 'Prix unitaire invalide.'); i.unit = round(unit); i.total = round(unit * i.qty); i.customized = !!x.customized; }
+  q.shipping = Math.max(0, num(b.shipping)); q.message = str(b.message, 2000);
+  q.totals = priceCart(q.items.map((i) => ({ total: i.total, customized: i.customized })), { settings: { ...s, shippingFee: q.shipping, freeShippingFrom: 0 } });
+  q.status = 'pricing';
+  if (b.send) {
+    const until = b.validUntil ? new Date(`${str(b.validUntil, 10)}T23:59:59`) : new Date(Date.now() + s.quoteValidityDays * 864e5);
+    if (isNaN(until) || until < new Date()) fail(400, 'La date de validité doit être dans le futur.');
+    q.validUntil = until; q.status = 'sent';
+  }
+  await q.save();
+  if (b.send) await mail(q.customer.email, `Votre devis ${q.number}`, [`Bonjour ${q.customer.firstName},`, `Votre devis est prêt : ${q.totals.total} DT TTC, valable jusqu’au ${q.validUntil.toLocaleDateString('fr-FR')}.`, q.message], { label: 'Voir et accepter le devis', url: client(`/devis/${q.token}`) });
+  res.json(q.toObject({ flattenMaps: true }));
+});
+admin.post('/quotes/:id/remind', async (req, res) => { const q = await quote(req); if (q.status !== 'sent') fail(409, 'Seul un devis envoyé peut être relancé.'); await mail(q.customer.email, `Rappel : votre devis ${q.number}`, [`Votre devis est valable jusqu’au ${q.validUntil.toLocaleDateString('fr-FR')}.`], { label: 'Voir le devis', url: client(`/devis/${q.token}`) }); q.comments.push({ author: who(req), text: 'Relance envoyée' }); await q.save(); res.json(q.toObject({ flattenMaps: true })); });
+admin.post('/quotes/:id/comment', async (req, res) => { const q = await quote(req), text = str(req.body.text, 1000); if (!text) fail(400, 'Écrivez votre réponse.'); q.comments.push({ author: who(req), text }); await q.save(); res.json(q.toObject({ flattenMaps: true })); });
+
+/* ---------- Produits et stock ---------- */
+admin.get('/products', async (req, res) => res.json(await Product.find(req.query.q ? { $or: [{ name: rx(req.query.q) }, { reference: rx(req.query.q) }] } : {}).populate('category', 'name').sort('name').lean()));
+admin.get('/products/:id', async (req, res) => res.json(await Product.findById(id(req.params.id)).lean() || fail(404, 'Produit introuvable.')));
+const list = (v) => (Array.isArray(v) ? v : []);
+function productBody(b) {
+  const p = {
+    name: str(b.name, 120), slug: slugify(b.slug || b.name), reference: str(b.reference, 40), description: str(b.description, 4000), material: str(b.material, 80), leadTime: str(b.leadTime, 80), category: b.category ? id(b.category?._id || b.category) : null,
+    art: str(b.art, 30), photos: list(b.photos).map((x) => str(x)).filter((x) => /^\/uploads\/[\w.-]+$/.test(x)), price: num(b.price, -1), promoPrice: b.promoPrice ? num(b.promoPrice) : null, promoEnds: b.promoEnds ? new Date(b.promoEnds) : null, cost: Math.max(0, num(b.cost)),
+    tiers: list(b.tiers).map((t) => ({ qty: num(t.qty), discountPct: Math.min(90, num(t.discountPct)) })).filter((t) => t.qty > 1 && t.discountPct > 0), optionName: str(b.optionName, 40), options: list(b.options).map((o) => ({ label: str(o.label, 60), extra: num(o.extra) })).filter((o) => o.label),
+    quoteOnly: !!b.quoteOnly, maxDirectQty: Math.max(1, num(b.maxDirectQty, 100)), customizable: !!b.customizable, zones: list(b.zones).map((z) => ({ key: slugify(z.key || z.label), label: str(z.label, 40), widthCm: num(z.widthCm), heightCm: num(z.heightCm) })).filter((z) => z.key && z.widthCm > 0 && z.heightCm > 0),
+    techniques: list(b.techniques).map((t) => str(t, 40)), depositRate: b.depositRate === '' || b.depositRate == null ? null : Math.min(100, Math.max(1, num(b.depositRate))), allowBackorder: !!b.allowBackorder, active: !!b.active, featured: !!b.featured, isNew: !!b.isNew,
+  };
+  if (!p.name || !p.reference || p.price < 0) fail(400, 'Le nom, la référence et le prix sont obligatoires.');
+  if (p.customizable && (!p.zones.length || !p.techniques.length)) fail(400, 'Un produit personnalisable exige au moins une zone et une technique.');
+  return p;
+}
+const cleanVariants = (vs) => { const seen = new Set(); return list(vs).map((v) => ({ _id: v._id, color: str(v.color, 60), hex: /^#[\da-f]{6}$/i.test(v.hex) ? v.hex : '#ffffff', size: str(v.size, 20).replace(/[.$]/g, '') || 'Unique', extra: num(v.extra), minStock: Math.max(0, num(v.minStock)) })).filter((v) => v.color && !seen.has(v.color + v.size) && seen.add(v.color + v.size)); };
+admin.post('/products', only, async (req, res) => {
+  const variants = cleanVariants(req.body.variants).map(({ _id, ...v }) => v); if (!variants.length) fail(400, 'Ajoutez au moins une variante.');
+  res.status(201).json(await Product.create({ ...productBody(req.body), variants }));
+});
+admin.put('/products/:id', only, async (req, res) => {
+  const body = productBody(req.body), wanted = cleanVariants(req.body.variants), p = await Product.findById(id(req.params.id)) || fail(404, 'Produit introuvable.');
+  if (!wanted.length) fail(400, 'Ajoutez au moins une variante.');
+  for (const v of [...p.variants]) if (!wanted.some((w) => String(w._id) === String(v._id))) { if (v.available || v.reserved) fail(409, `La variante ${v.color} ${v.size} a encore du stock. Videz-la avant de la supprimer.`); v.deleteOne(); }
+  // le stock ne change que par un mouvement tracé, jamais ici
+  for (const w of wanted) { const v = w._id && p.variants.id(w._id); if (v) { v.color = w.color; v.hex = w.hex; v.size = w.size; v.extra = w.extra; v.minStock = w.minStock; } else { const { _id, ...n } = w; p.variants.push(n); } }
+  p.set(body); await p.save(); res.json(p);
+});
+admin.patch('/products/:id/active', only, async (req, res) => { await Product.updateOne({ _id: id(req.params.id) }, { active: !!req.body.active }); res.json({ ok: true }); });
+/** Import : tableau d'objets lus depuis un CSV par l'administration. Met à jour prix et descriptions par référence. */
+admin.post('/products/import', only, async (req, res) => {
+  const rows = list(req.body.rows).slice(0, 2000), cats = await Category.find().lean(); let created = 0, updated = 0; const errors = [];
+  for (const [i, r] of rows.entries()) try {
+    const reference = str(r.reference, 40), name = str(r.name, 120), price = num(String(r.price ?? '').replace(',', '.'), NaN);
+    if (!reference || !name || !(price >= 0)) throw new Error('référence, nom ou prix manquant');
+    const category = cats.find((c) => c.name.toLowerCase() === str(r.category).toLowerCase())?._id, set = { name, price, description: str(r.description, 4000), ...(category && { category }) };
+    if (await Product.exists({ reference })) { await Product.updateOne({ reference }, set); updated++; } else { await Product.create({ ...set, reference, slug: `${slugify(name)}-${slugify(reference)}`, active: false, variants: [{ color: str(r.color, 60) || 'Blanc', size: str(r.size, 20) || 'Unique' }] }); created++; }
+  } catch (e) { errors.push(`Ligne ${i + 2} : ${e.message}`); }
+  res.json({ created, updated, errors });
+});
+admin.post('/uploads', only, upload.single('file'), async (req, res) => res.status(201).json({ url: await saveImage(req.file) }));
+admin.post('/stock', async (req, res) => { const b = req.body; await adjust({ product: id(b.product), variant: id(b.variant), kind: ['in', 'out', 'inventory'].includes(b.kind) ? b.kind : fail(400, 'Type de mouvement invalide.'), qty: num(b.qty, -1), reason: str(b.reason), author: who(req) }); res.json({ ok: true }); });
+admin.get('/movements', async (req, res) => res.json(await StockMovement.find({ ...range(req.query).filter, ...(req.query.product && { product: id(req.query.product) }) }).sort('-createdAt').limit(200).lean()));
+
+/* ---------- Réglages, clients, contenus ---------- */
+admin.get('/settings', async (_q, res) => res.json(await getSettings()));
+admin.put('/settings', only, async (req, res) => {
+  const b = req.body, set = {};
+  for (const k of ['shopName', 'phone', 'whatsapp', 'email', 'address', 'taxId', 'hours', 'facebook', 'instagram']) set[k] = str(b[k]);
+  for (const k of ['shippingFee', 'freeShippingFrom', 'vatRate', 'unpaidHours']) set[k] = Math.max(0, num(b[k]));
+  set.depositRate = num(b.depositRate); if (!(set.depositRate >= 1 && set.depositRate <= 100)) fail(400, 'Le taux d’avance doit être compris entre 1 et 100 %.');
+  set.quoteValidityDays = Math.max(1, num(b.quoteValidityDays, 15)); set.terms = str(b.terms, 20000);
+  set.faq = list(b.faq).map((f) => ({ q: str(f.q), a: str(f.a, 2000) })).filter((f) => f.q && f.a);
+  set.techniques = list(b.techniques).map((t) => ({ key: slugify(t.key || t.label), label: str(t.label, 60), description: str(t.description, 400), ratePerCm2: Math.max(0, num(t.ratePerCm2)), minimum: Math.max(0, num(t.minimum)) })).filter((t) => t.key);
+  res.json(await Settings.findByIdAndUpdate('main', set, { returnDocument: 'after', upsert: true }));
+});
+admin.get('/customers', async (req, res) => {
+  const users = await User.find({ role: 'client', ...(req.query.q && { $or: ['firstName', 'lastName', 'email', 'company'].map((k) => ({ [k]: rx(req.query.q) })) }) }).sort('-createdAt').limit(500).lean();
+  const sums = await Order.aggregate([{ $match: { user: { $in: users.map((u) => u._id) }, status: { $nin: ['cancelled', 'returned'] } } }, { $group: { _id: '$user', n: { $sum: 1 }, total: { $sum: '$totals.total' } } }]);
+  res.json(users.map((u) => { const s = sums.find((x) => String(x._id) === String(u._id)); return { ...publicUser(u), createdAt: u.createdAt, orders: s?.n || 0, total: round(s?.total || 0) }; }));
+});
+admin.get('/staff', only, async (_q, res) => res.json((await User.find({ role: { $ne: 'client' } }).lean()).map(publicUser)));
+admin.post('/staff', only, async (req, res) => {
+  const b = req.body, email = str(b.email, 160).toLowerCase(); if (!isEmail(email)) fail(400, 'E-mail invalide.');
+  if (String(b.password || '').length < 8) fail(400, 'Le mot de passe doit contenir au moins 8 caractères.'); if (await User.exists({ email })) fail(409, 'Cette adresse est déjà utilisée.');
+  res.status(201).json(publicUser(await User.create({ email, password: await bcrypt.hash(String(b.password), 12), role: b.role === 'admin' ? 'admin' : 'commercial', firstName: str(b.firstName, 80), lastName: str(b.lastName, 80) })));
+});
+admin.delete('/staff/:id', only, async (req, res) => { if (String(req.user._id) === req.params.id) fail(400, 'Vous ne pouvez pas supprimer votre propre compte.'); await User.deleteOne({ _id: id(req.params.id), role: { $ne: 'client' } }); res.json({ ok: true }); });
+const crud = (path, Model, body) => {
+  admin.get(path, async (_q, res) => res.json(await Model.find().sort('-createdAt').lean()));
+  admin.post(path, only, async (req, res) => res.status(201).json(await Model.create(body(req.body))));
+  admin.put(`${path}/:id`, only, async (req, res) => res.json(await Model.findByIdAndUpdate(id(req.params.id), body(req.body), { returnDocument: 'after' }) || fail(404, 'Élément introuvable.')));
+  admin.delete(`${path}/:id`, only, async (req, res) => { if (Model === Category && await Product.exists({ category: id(req.params.id) })) fail(409, 'Cette catégorie contient des produits.'); await Model.deleteOne({ _id: id(req.params.id) }); res.json({ ok: true }); });
+};
+crud('/promos', Promo, (b) => { const p = { code: str(b.code, 40).toUpperCase(), type: b.type === 'fixed' ? 'fixed' : 'percent', value: num(b.value), minimum: Math.max(0, num(b.minimum)), ends: b.ends ? new Date(`${str(b.ends, 10)}T23:59:59`) : null, active: !!b.active }; if (!p.code || !(p.value > 0) || (p.type === 'percent' && p.value > 100)) fail(400, 'Indiquez un code et une valeur valides.'); return p; });
+crud('/categories', Category, (b) => { const name = str(b.name, 80); if (!name) fail(400, 'Indiquez un nom.'); return { name, slug: slugify(name), color: /^#[\da-f]{6}$/i.test(b.color) ? b.color : '#0b1f4b', art: str(b.art, 30), order: num(b.order), parent: b.parent ? id(b.parent) : null }; });
+crud('/cliparts', Clipart, (b) => { const c = { name: str(b.name, 80), category: str(b.category, 60), image: /^\/uploads\/[\w.-]+$/.test(b.image || '') ? b.image : undefined, rights: str(b.rights, 300), active: b.active !== false }; if (!c.name || !c.rights) fail(400, 'Indiquez un nom et la preuve des droits d’utilisation.'); return c; });
+admin.get('/messages', async (_q, res) => res.json(await Message.find().sort('-createdAt').limit(200).lean()));
+admin.post('/messages/:id/read', async (req, res) => { await Message.updateOne({ _id: id(req.params.id) }, { read: true }); res.json({ ok: true }); });
+
+/* ---------- Exports ---------- */
+admin.get('/exports/log', async (_q, res) => res.json(await ExportLog.find().sort('-createdAt').limit(50).lean()));
+admin.get('/exports/:type', only, async (req, res) => exportData(res, { type: str(req.params.type), format: req.query.format === 'csv' ? 'csv' : 'xlsx', query: req.query, user: who(req), stats: req.params.type === 'stats' ? await stats(req.query) : null }));

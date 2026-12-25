@@ -1,0 +1,75 @@
+# ABC Creation
+
+Boutique de personnalisation et vente en ligne, avec devis et administration.
+
+| Dossier | Rôle | Technologies |
+| --- | --- | --- |
+| `client/` | Site et administration, dans le navigateur | React 19, Vite, Konva |
+| `server/` | API, règles de prix, stock, paiements, exports | Node.js 20+, Express 5, Mongoose 9 |
+| base de données | Produits, commandes, devis, clients | MongoDB 6 ou plus |
+
+Les deux projets sont indépendants : chacun a son `package.json`, aucun fichier commun, et ils peuvent être hébergés sur deux serveurs différents. Ils communiquent uniquement par l'API (`/api`).
+
+## Installation
+
+Il faut Node.js 20 ou plus et MongoDB (local ou MongoDB Atlas).
+
+**1. Serveur**
+
+```bash
+cd server
+npm install
+cp .env.example .env      # puis remplir JWT_SECRET, ADMIN_EMAIL et ADMIN_PASSWORD
+npm run seed -- --demo    # catalogue, administrateur et commandes fictives
+npm run dev               # http://localhost:4000/api
+```
+
+**2. Client**, dans un autre terminal
+
+```bash
+cd client
+npm install
+cp .env.example .env
+npm run dev               # http://localhost:5173
+```
+
+Connectez-vous avec le compte défini dans `.env`, l'administration est sur `/admin`.
+
+`npm run seed` sans `--demo` crée seulement le catalogue. `npm run seed -- --reset` **efface toute la base**.
+
+Avec Docker : `docker compose up --build`, après avoir créé `server/.env`.
+
+## Tests
+
+```bash
+cd server && npm test     # demande un MongoDB local, utilise une base séparée
+```
+
+## Mise en ligne
+
+1. `server/.env` : `NODE_ENV=production`, `CLIENT_URL` et `SERVER_URL` en https, `PAYMENT_PROVIDER=clictopay` avec les identifiants de votre banque, et un serveur SMTP. Le serveur refuse de démarrer en production avec le paiement simulé.
+2. `client/.env` : `VITE_API_URL` avec l'adresse du serveur, puis `npm run build`. Publiez le dossier `client/dist`. Toute adresse inconnue doit renvoyer `index.html` (voir `client/nginx.conf`).
+3. Sauvegardez chaque jour la base (`mongodump`) et le dossier `server/uploads`.
+
+## Où modifier quoi
+
+| Besoin | Endroit |
+| --- | --- |
+| Taux d'avance, livraison, TVA, tarifs de marquage, coordonnées, conditions générales | Administration, Réglages |
+| Produits, prix, photos, zones imprimables | Administration, Produits |
+| Calcul du prix, de l'avance et des statistiques | `server/src/domain.js`, puis recopier dans `client/src/lib/domain.js` |
+| Couleurs et mise en page | `client/src/styles.css` |
+| Illustrations des produits | `client/src/lib/art.js` |
+
+Le navigateur calcule le prix pour l'afficher, mais le serveur le recalcule toujours avant d'enregistrer une commande.
+
+## À faire avant l'ouverture
+
+- Remplacer produits, prix, coûts et stocks d'exemple.
+- Compléter les conditions générales, dont le sort de l'avance en cas d'annulation, et les faire relire par un juriste.
+- Faire valider par un comptable le format et la numérotation des factures.
+- Tester ClicToPay avec les identifiants de test de la banque. Le code a été vérifié avec une passerelle simulée seulement.
+
+## Pas encore inclus
+
+Interface en arabe et en anglais, import PDF dans l'éditeur, filtres photo, groupement d'objets, connexion Google ou Facebook, points de fidélité, avis clients, blog, catalogue PDF.

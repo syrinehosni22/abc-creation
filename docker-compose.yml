@@ -1,0 +1,20 @@
+# Essai local complet : docker compose up --build
+# puis : docker compose exec server node src/seed.js --demo
+services:
+  mongo:
+    image: mongo:7
+    volumes: [mongo:/data/db]
+  server:
+    build: ./server
+    env_file: ./server/.env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/abc_creation
+    volumes: [uploads:/app/uploads]
+    ports: ["4000:4000"]
+    depends_on: [mongo]
+  client:
+    build: ./client
+    ports: ["5173:80"]
+volumes:
+  mongo:
+  uploads:
