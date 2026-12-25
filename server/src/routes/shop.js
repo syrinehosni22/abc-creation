@@ -22,9 +22,11 @@ const PUBLIC_SETTINGS = ['shopName', 'phone', 'whatsapp', 'email', 'address', 'h
 
 shop.get('/settings', async (_q, res) => { const s = await getSettings(); res.json(Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, s[k]]))); });
 shop.get('/categories', async (_q, res) => {
-  const [cats, counts] = await Promise.all([Category.find().sort('order name').lean(), Product.aggregate([{ $match: { active: true } }, { $group: { _id: '$category', n: { $sum: 1 } } }])]);
+  const [cats, counts] = await Promise.all([Category.find().sort('order name').lean(), Product.aggregate([{ $match: { active: true } }, { $sort: { featured: -1, _id: 1 } }, { $group: { _id: '$category', n: { $sum: 1 }, photos: { $push: { $first: '$photos' } } } }])]);
   const own = (c) => counts.find((x) => String(x._id) === String(c._id))?.n || 0, total = (c) => cats.filter((x) => String(x.parent) === String(c._id)).reduce((s, x) => s + total(x), own(c));
-  res.json(cats.map((c) => ({ ...c, count: total(c) })));
+  // quelques vraies photos par catégorie, sous-catégories comprises, pour illustrer l'accueil
+  const shots = (c) => [...(counts.find((x) => String(x._id) === String(c._id))?.photos.filter(Boolean).slice(0, 8) || []), ...cats.filter((x) => String(x.parent) === String(c._id)).flatMap(shots)].slice(0, 8);
+  res.json(cats.map((c) => ({ ...c, count: total(c), photos: shots(c) })));
 });
 const publicProduct = ({ cost, sold, supplier, supplierId, ...p }) => ({ ...p, currentPrice: currentPrice(p), variants: p.variants.map(({ reserved, minStock, ...v }) => v) });
 
