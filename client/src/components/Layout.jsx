@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { api, DEMO, dt, pub } from '../lib/api.js';
 import { useAction, useShop } from '../lib/store.jsx';
 import { Failed, Icon, Picture, Price } from './ui.jsx';
@@ -16,8 +16,16 @@ function Search() {
     {open && hits.length > 0 && <div className="hits">{hits.map((p) => <Link key={p.slug} to={`/produit/${p.slug}`} onClick={() => { setOpen(false); setQ(''); }}><Picture p={p} /><span>{p.name}<Price p={p} /></span></Link>)}</div>}
   </form>;
 }
+const MENU = [['/', 'Accueil'], ['/boutique', 'Boutique'], ['/boutique?customizable=1', 'Personnaliser'], ['/boutique?promo=1', 'Promotions'], ['/entreprises', 'Entreprises'], ['/aide', 'Aide']];
+/** Entrée du menu qui correspond à la page affichée ; une seule est allumée à la fois. */
+const current = ({ pathname, search }) => {
+  const q = new URLSearchParams(search);
+  if (pathname === '/boutique') return q.get('customizable') ? '/boutique?customizable=1' : q.get('promo') ? '/boutique?promo=1' : '/boutique';
+  if (pathname.startsWith('/personnaliser')) return '/boutique?customizable=1';
+  return pathname.startsWith('/produit/') ? '/boutique' : pathname;
+};
 export default function Layout() {
-  const { user, settings: s, categories: all, count, fav, failed, reload } = useShop(), loc = useLocation(), categories = all.filter((c) => !c.parent && c.count);
+  const { user, settings: s, categories: all, count, fav, failed, reload } = useShop(), loc = useLocation(), here = current(loc), categories = all.filter((c) => !c.parent && c.count);
   const [menu, setMenu] = useState(false), [cats, setCats] = useState(false);
   useEffect(() => { setMenu(false); setCats(false); window.scrollTo(0, 0); }, [loc.pathname]);
   if (failed) return <main className="wrap"><Failed error={failed} retry={reload} /></main>;
@@ -31,8 +39,9 @@ export default function Layout() {
       <div className="tools"><Link to="/favoris" aria-label={`Favoris, ${fav.length}`}><Icon n="heart" size={24} />{fav.length > 0 && <b>{fav.length}</b>}</Link><Link to={user ? '/compte' : '/connexion'} aria-label="Mon compte" className="acc"><Icon n="user" size={24} /></Link><Link to="/panier" aria-label={`Panier, ${count} article${count > 1 ? 's' : ''}`}><Icon n="cart" size={26} />{count > 0 && <b>{count}</b>}</Link></div>
     </div></header>
     <div className={menu ? 'bar open' : 'bar'}><div className="wrap">
-      <div className="cats" onMouseLeave={() => setCats(false)}><button aria-expanded={cats} onClick={() => setCats(!cats)} onMouseEnter={() => matchMedia('(hover:hover)').matches && setCats(true)}><Icon n="menu" /> Catégories</button>{(cats || menu) && <ul>{categories.map((c) => <li key={c.slug}><Link to={`/boutique?cat=${c.slug}`} onClick={() => { setCats(false); setMenu(false); }}><i style={{ background: c.color }} />{c.name}<small>{c.count}</small></Link></li>)}</ul>}</div>
-      <nav aria-label="Principale"><NavLink to="/" end>Accueil</NavLink><NavLink to="/boutique" end>Boutique</NavLink><Link to="/boutique?customizable=1">Personnaliser</Link><Link to="/boutique?promo=1">Promotions</Link><NavLink to="/entreprises">Entreprises</NavLink><NavLink to="/aide">Aide</NavLink></nav>
+      <div className="cats" onMouseLeave={() => setCats(false)}><button aria-expanded={cats} onClick={() => setCats(!cats)} onMouseEnter={() => matchMedia('(hover:hover)').matches && setCats(true)}><Icon n="list" size={22} /> Toutes les catégories</button>{(cats || menu) && <ul>{categories.map((c) => <li key={c.slug}><Link to={`/boutique?cat=${c.slug}`} onClick={() => { setCats(false); setMenu(false); }}><i style={{ background: c.color }} />{c.name}<small>{c.count}</small></Link></li>)}</ul>}</div>
+      <nav aria-label="Principale">{MENU.map(([to, label]) => <Link key={to} to={to} aria-current={to === here ? 'page' : undefined} onClick={() => setMenu(false)}>{label}</Link>)}</nav>
+      <div className="help"><Icon n="help" size={42} />{s?.phone || s?.email ? <p>{s.phone && <span><b>Support :</b> <a href={`tel:${s.phone.replace(/[^+\d]/g, '')}`}>{s.phone}</a></span>}{s.email && <span><b>E-mail :</b> <a href={`mailto:${s.email}`}>{s.email}</a></span>}</p> : <p><b>Besoin d’aide ?</b><Link to="/contact">Contactez-nous</Link></p>}</div>
     </div></div>
     <main id="contenu"><Outlet /></main>
     <Footer s={s} />
