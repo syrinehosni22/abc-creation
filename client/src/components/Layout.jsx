@@ -10,9 +10,9 @@ function Search() {
   useEffect(() => { if (q.trim().length < 2) { setHits([]); return; } const t = setTimeout(() => api.get(`/products?limit=5&q=${encodeURIComponent(q.trim())}${cat && `&cat=${cat}`}`).then((r) => setHits(r.items)).catch(() => setHits([])), 220); return () => clearTimeout(t); }, [q, cat]);
   const go = (e) => { e.preventDefault(); setOpen(false); nav(`/boutique?${new URLSearchParams({ ...(q && { q: q.trim() }), ...(cat && { cat }) })}`); };
   return <form className="search" role="search" onSubmit={go} ref={box} onBlur={(e) => !box.current.contains(e.relatedTarget) && setOpen(false)} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+    <input type="search" placeholder="Rechercher un produit…" aria-label="Rechercher un produit" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} />
     <select aria-label="Catégorie" value={cat} onChange={(e) => setCat(e.target.value)}><option value="">Toutes les catégories</option>{categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}</select>
-    <input type="search" placeholder="Rechercher un produit" aria-label="Rechercher un produit" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} />
-    <button className="btn" aria-label="Rechercher"><Icon n="search" /></button>
+    <button className="btn" aria-label="Rechercher"><Icon n="search" size={24} /></button>
     {open && hits.length > 0 && <div className="hits">{hits.map((p) => <Link key={p.slug} to={`/produit/${p.slug}`} onClick={() => { setOpen(false); setQ(''); }}><Picture p={p} /><span>{p.name}<Price p={p} /></span></Link>)}</div>}
   </form>;
 }
