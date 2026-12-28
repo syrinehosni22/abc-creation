@@ -163,6 +163,7 @@ admin.get('/settings', async (_q, res) => res.json(await getSettings()));
 admin.put('/settings', only, async (req, res) => {
   const b = req.body, set = {};
   for (const k of ['shopName', 'phone', 'whatsapp', 'email', 'address', 'taxId', 'hours', 'facebook', 'instagram']) set[k] = str(b[k]);
+  for (const k of ['facebook', 'instagram']) if (set[k] && !/^https?:\/\//i.test(set[k])) set[k] = `https://${set[k]}`; // « www.facebook.com/abc » devient un vrai lien
   for (const k of ['shippingFee', 'freeShippingFrom', 'vatRate', 'unpaidHours']) set[k] = Math.max(0, num(b[k]));
   set.depositRate = num(b.depositRate); if (!(set.depositRate >= 1 && set.depositRate <= 100)) fail(400, 'Le taux d’avance doit être compris entre 1 et 100 %.');
   set.quoteValidityDays = Math.max(1, num(b.quoteValidityDays, 15)); set.terms = str(b.terms, 20000);

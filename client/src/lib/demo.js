@@ -4,7 +4,7 @@ import * as seed from './demo-data.js';
 import * as D from './domain.js';
 let n = 0; const id = () => (++n).toString(16).padStart(24, '0'), tok = () => `demo${id().slice(-6)}`, copy = (x) => JSON.parse(JSON.stringify(x)), now = () => new Date().toISOString(), yr = new Date().getFullYear(), num = (p, i) => `${p}-${yr}-${String(i).padStart(5, '0')}`;
 const fail = (m, status = 400) => { throw Object.assign(new Error(m), { status }); };
-const cats = seed.categories.map((c) => ({ ...c, _id: id() })), conf = { ...seed.settings, phone: '+216 00 000 000', email: 'contact@exemple.tn', faq: seed.settings.faq };
+const cats = seed.categories.map((c) => ({ ...c, _id: id() })), conf = { ...seed.settings, phone: '+216 00 000 000', email: 'contact@exemple.tn', address: 'Adresse de la boutique, Tunis', hours: 'du lundi au samedi, 9 h à 18 h', facebook: 'https://www.facebook.com', instagram: 'https://www.instagram.com', whatsapp: '21600000000', faq: seed.settings.faq };
 const products = seed.products.map((p) => { const c = cats.find((x) => x.slug === p.category); return { ...p, _id: id(), categoryName: c.name, category: { _id: c._id, name: c.name, slug: c.slug }, photos: [], bannerAt: ['Sweat à capuche', 'Tote bag coton', 'Mug céramique', 'Casquette 5 panneaux'].indexOf(p.name) + 1 || null, variants: p.variants.map((v) => ({ ...v, _id: id() })) }; });
 const act = seed.demoActivity(products, conf, D), orders = copy(act.orders).map((o, i) => ({ ...o, _id: id(), token: tok(), number: num('CMD', i + 1), items: o.items.map((x) => ({ ...x, _id: id() })), payments: o.payments.map((p) => ({ ...p, _id: id() })) }));
 let invoices = 0; for (const o of orders) if (D.balanceOf(o) === 0 && o.payments.length) o.invoiceNumber = num('FAC', ++invoices);

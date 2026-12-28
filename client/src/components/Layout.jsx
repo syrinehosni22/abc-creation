@@ -53,17 +53,29 @@ function DemoBar() {
   const as = async (role) => { signOut(); signIn(await api.post('/auth/demo', { role })); nav(role === 'admin' ? '/admin' : '/compte'); toast(role === 'admin' ? 'Vous êtes connecté comme administrateur.' : 'Vous êtes connecté comme client.'); };
   return <div className="demobar"><span>Aperçu : produits, prix et clients fictifs</span><button onClick={() => as('admin')} disabled={user?.role === 'admin'}>Voir l’administration</button><button onClick={() => as('client')} disabled={user?.role === 'client'}>Voir l’espace client</button></div>;
 }
+function ToTop() {
+  const [far, setFar] = useState(false);
+  useEffect(() => { const f = () => setFar(window.scrollY > 700); f(); window.addEventListener('scroll', f, { passive: true }); return () => window.removeEventListener('scroll', f); }, []);
+  return far && <button className="to-top" aria-label="Revenir en haut" onClick={() => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}><Icon n="up" size={24} /></button>;
+}
 function Footer({ s }) {
   const [email, setEmail] = useState(''), [act, busy] = useAction();
-  const info = s && [['pin', s.address], ['phone', s.phone && `${s.phone}`], ['mail', s.email], ['clock', s.hours]].filter(([, v]) => v);
+  const info = s && [['pin', '', s.address], ['phone', 'Téléphone :', s.phone && <a href={`tel:${s.phone.replace(/[^+\d]/g, '')}`}>{s.phone}</a>], ['mail', 'E-mail :', s.email && <a href={`mailto:${s.email}`}>{s.email}</a>], ['clock', 'Horaires :', s.hours]].filter(([, , v]) => v);
+  const social = s ? [['facebook', 'Facebook', s.facebook], ['instagram', 'Instagram', s.instagram], ['whatsapp', 'WhatsApp', s.whatsapp && `https://wa.me/${s.whatsapp.replace(/\D/g, '')}`]].filter(([, , url]) => /^https?:\/\//.test(url || '')) : [];
   return <footer className="foot">
+    <div className="foot-top"><div className="wrap">
+      <Link to="/" aria-label="ABC Creation, accueil"><img src={pub('logo-clair.webp')} alt="ABC Creation, Creative Print" width="683" height="537" /></Link>
+      <nav aria-label="Pied de page"><Link to="/boutique">Boutique</Link><Link to="/boutique?customizable=1">Personnaliser</Link><Link to="/entreprises">Entreprises</Link><Link to="/aide">Questions fréquentes</Link><Link to="/contact">Contact</Link></nav>
+      {social.length > 0 && <div className="social">{social.map(([icon, name, url]) => <a key={icon} href={url} target="_blank" rel="noreferrer" aria-label={name}><Icon n={icon} size={22} /></a>)}</div>}
+    </div></div>
     <div className="wrap cols">
-      <div><img src={pub("logo.webp")} alt="ABC Creation" width="150" /><ul className="info">{info?.map(([i, v]) => <li key={i}><Icon n={i} />{v}</li>)}</ul>{s?.whatsapp && <a className="btn small" href={`https://wa.me/${s.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">Écrire sur WhatsApp</a>}</div>
-      <div><h3>Mon compte</h3><Link to="/compte">Mes commandes</Link><Link to="/compte/devis">Mes devis</Link><Link to="/compte/designs">Mes designs</Link><Link to="/favoris">Mes favoris</Link></div>
+      <div><h3>Contact</h3>{info?.length ? <ul className="info">{info.map(([i, label, v]) => <li key={i}><Icon n={i} size={24} /><span>{label && <b>{label}</b>} {v}</span></li>)}</ul> : <Link to="/contact">Écrivez-nous</Link>}</div>
+      <div><h3>Mon compte</h3><Link to="/compte">Mes commandes</Link><Link to="/compte/devis">Mes devis</Link><Link to="/compte/designs">Mes designs</Link><Link to="/favoris">Mes favoris</Link><Link to="/panier">Mon panier</Link></div>
       <div><h3>Boutique</h3><Link to="/boutique">Tous les produits</Link><Link to="/boutique?promo=1">Promotions</Link><Link to="/boutique?new=1">Nouveautés</Link><Link to="/entreprises">Devis entreprise</Link></div>
       <div><h3>Informations</h3><Link to="/aide">Questions fréquentes</Link><Link to="/conditions">Conditions générales</Link><Link to="/contact">Nous contacter</Link></div>
     </div>
     <div className="wrap news"><div><h3>Recevez nos nouveautés</h3><p>Nouveaux produits et promotions, par e-mail.</p></div><form onSubmit={(e) => { e.preventDefault(); act(async () => { await api.post('/newsletter', { email }); setEmail(''); }, 'Votre inscription est enregistrée.'); }}><input type="email" required aria-label="Votre e-mail" placeholder="Votre e-mail" value={email} onChange={(e) => setEmail(e.target.value)} /><button className="btn" disabled={busy}>S’inscrire</button></form></div>
     <div className="wrap legal">© {new Date().getFullYear()} ABC Creation, Creative Print</div>
+    <ToTop />
   </footer>;
 }
