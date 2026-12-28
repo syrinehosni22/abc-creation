@@ -128,9 +128,9 @@ export async function setStatus(order, status, author, note) {
   return locked;
 }
 /** Libère le stock des commandes par carte jamais payées. */
-export async function cancelUnpaid() {
+export async function cancelUnpaid(keep = []) {
   const { unpaidHours } = await getSettings();
   if (!unpaidHours) return;
-  const old = await Order.find({ status: 'received', paymentPlan: { $in: ['full', 'deposit'] }, fromQuote: null, payments: { $size: 0 }, createdAt: { $lt: new Date(Date.now() - unpaidHours * 3600e3) } });
+  const old = await Order.find({ _id: { $nin: keep }, status: 'received', paymentPlan: { $in: ['full', 'deposit'] }, fromQuote: null, payments: { $size: 0 }, createdAt: { $lt: new Date(Date.now() - unpaidHours * 3600e3) } });
   for (const o of old) await setStatus(o, 'cancelled', 'Système', `Paiement non reçu sous ${unpaidHours} h.`).catch((e) => console.error(e.message));
 }
