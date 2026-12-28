@@ -39,7 +39,7 @@ export async function confirmClicToPay(gatewayId) {
 async function konnect(path, body) {
   const r = await fetch(`${config.konnect.url}${path}`, { method: body ? 'POST' : 'GET', headers: { 'x-api-key': config.konnect.key, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000) });
   const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(`Konnect ${r.status} ${JSON.stringify(data)?.slice(0, 300)}`);
+  if (!r.ok) throw Object.assign(new Error(`Konnect ${r.status} ${JSON.stringify(data)?.slice(0, 300)}`), { code: r.status });
   return data;
 }
 async function startKonnect(order, due) {
@@ -56,11 +56,12 @@ async function startKonnect(order, due) {
 /** Konnect appelle cette adresse et y ramène aussi le client. L'appel ne prouve rien : le statut est relu chez Konnect avec notre clé. */
 export async function confirmKonnect(ref) {
   if (!/^[\w-]{6,64}$/.test(ref)) fail(404, 'Paiement introuvable.');
-  const p = (await konnect(`/payments/${ref}`).catch((e) => { console.error(e.message); return null; }))?.payment;
+  let unknown = false;
+  const p = (await konnect(`/payments/${ref}`).catch((e) => { console.error(e.message); unknown = e.code === 404; return null; }))?.payment;
   let order = await Order.findOne({ 'gateway.id': ref }); const current = !!order;
   // ancien lien payé après une nouvelle tentative : retrouvé par son numéro, s'il est bien versé sur notre portefeuille
   if (!order && p?.orderId && [p.receiverWallet?.id, p.receiverWallet?._id].includes(config.konnect.wallet)) order = await Order.findOne({ number: String(p.orderId) });
-  if (!order) fail(p ? 404 : 502, p ? 'Paiement introuvable.' : 'La plateforme de paiement ne répond pas. Réessayez dans un instant.');
+  if (!order) fail(p || unknown ? 404 : 502, p || unknown ? 'Paiement introuvable.' : 'La plateforme de paiement ne répond pas. Réessayez dans un instant.');
   const millimes = Number(p?.amount), paid = p?.status === 'completed' && p.token === 'TND' && millimes > 0 && Number(p.reachedAmount) >= millimes && (!current || millimes === Math.round(order.gateway.amount * 1000));
   if (paid) await recordPayment(order._id, { amount: millimes / 1000, method: 'Konnect', kind: current ? order.gateway.kind : dueNow(order).kind, reference: ref });
   return { order, paid, unreachable: !p };
@@ -68,7 +69,7 @@ export async function confirmKonnect(ref) {
 /** Rattrape les paiements réussis dont le retour s'est perdu. Renvoie les commandes à ne pas annuler, faute de réponse de Konnect. */
 export async function settlePending() {
   if (config.provider !== 'konnect') return [];
-  const list = await Order.find({ 'gateway.at': { $gt: new Date(Date.now() - 72 * 3600e3) }, $expr: { $not: { $in: ['$gateway.id', '$payments.reference'] } } }).select('gateway').sort('-gateway.at').limit(50).lean(), unsure = [];
-  for (const o of list) { const r = await confirmKonnect(o.gateway.id).catch(() => ({ unreachable: true })); if (r.unreachable) unsure.push(o._id); }
+  const list = await Order.find({ 'gateway.at': { $gt: new Date(Date.now() - 72 * 3600e3) } }).select('gateway payments.reference').sort('-gateway.at').lean(), unsure = [];
+  for (const o of list.filter((x) => !x.payments?.some((y) => y.reference === x.gateway.id)).slice(0, 60)) { const r = await confirmKonnect(o.gateway.id).catch(() => ({ unreachable: true })); if (r.unreachable) unsure.push(o._id); }
   return unsure;
 }
