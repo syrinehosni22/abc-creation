@@ -8,6 +8,8 @@ import { promoActive } from '../lib/domain.js';
 const P = {
   cart: 'M3 4h2.5l2.2 11.2a1.5 1.5 0 0 0 1.5 1.3h7.9a1.5 1.5 0 0 0 1.5-1.2L20.5 8H6.4M9.5 20.5h.01M17 20.5h.01', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c.6-4 3.8-6 8-6s7.400 2 8 6', search: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500 21 21', heart: 'M12 20.500C5 15.500 3 11.500 3.500 8.500 4.200 4.500 9.500 3.500 12 8c2.500-4.500 7.800-3.500 8.500.5.5 3-1.500 7-8.500 12z',
   pause: 'M8 5v14M16 5v14', play: 'M7 4.500v15l12-7.500z',
+  facebook: 'M14 21v-8h3l.500-3.500H14V7.500c0-1.200.500-2 2-2h1.700V2.600C17.200 2.500 16.300 2.400 15.300 2.400c-2.800 0-4.700 1.600-4.700 4.600v2.500H7.500V13h3.100v8', instagram: 'M7.500 3h9A4.500 4.500 0 0 1 21 7.500v9a4.500 4.500 0 0 1-4.500 4.500h-9A4.500 4.500 0 0 1 3 16.500v-9A4.500 4.500 0 0 1 7.500 3zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM17.200 6.800h.010', whatsapp: 'M3.500 20.500l1.300-4.300A8.700 8.700 0 1 1 8 19.300zM9 8c-.700 3.500 3.500 7.700 7 7l.500-1.700-2.200-1.100-1 1c-1.200-.500-2-1.300-2.500-2.500l1-1L10.700 7.500z',
+  list: 'M9 6h11M9 12h11M9 18h11M4.500 6h.010M4.500 12h.010M4.500 18h.010', help: 'M12 2.500a9.500 9.500 0 1 0 0 19 9.500 9.500 0 0 0 0-19zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM5.300 5.300l3.900 3.900M14.800 14.800l3.900 3.900M18.700 5.300l-3.900 3.900M9.200 14.800l-3.900 3.900',
   menu: 'M4 6h16M4 12h16M4 18h16', close: 'M5 5l14 14M19 5 5 19', truck: 'M2 6h12v11H2zM14 10h4l4 4v3h-8M6.500 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.500 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', card: 'M3 5.500h18v13H3zM3 10h18M7 15h4', brush: 'M20 4 9.500 14.500M9.500 14.500c-3-1-5 .5-5 3 0 1.500-1 2.500-2 3 4 1 8.500 0 8.500-4 0-.8-.5-1.500-1.500-2zM20 4l-6 9-2-2z', quote: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5',
   right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7', down: 'M5 9l7 7 7-7', up: 'M12 20V5M5 12l7-7 7 7', check: 'M4 12.500 9.500 18 20 6.500', trash: 'M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13', phone: 'M5 3h4l2 5-2.500 1.500a12 12 0 0 0 6 6L16 13l5 2v4c0 1-1 2-2 2A16 16 0 0 1 3 5c0-1 1-2 2-2z', mail: 'M3 5.500h18v13H3zM3 6.500l9 7 9-7', pin: 'M12 21c5-6 7-9 7-12a7 7 0 1 0-14 0c0 3 2 6 7 12zM12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2',
   text: 'M5 6V4h14v2M12 4v16M9 20h6', image: 'M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M15.500 9.500h.01', shapes: 'M8 3l5 8H3zM17 21a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 14h6v6H4z', layers: 'M12 3 2.500 8.500 12 14l9.500-5.500zM3 13l9 5.500 9-5.500', undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3', redo: 'M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3', copy: 'M8 8h12v12H8zM16 8V4H4v12h4', lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', unlock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 7.500-2', shirt: 'M8 3 2.500 6.500 5 11l2-1v11h10V10l2 1 2.500-4.500L16 3c-1 3-7 3-8 0z', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v2M14 20h2M18 18h2v2',
@@ -15,14 +17,14 @@ const P = {
 };
 export const Icon = ({ n, size = 20 }) => <svg className="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>;
 
-/** Photo du produit, ou illustration teintée portant la plume du logo. */
+/** Photo du produit, ou illustration teintée portant le « ABC » du logo. */
 export function Picture({ p, hex, preview, print = true, view = 'face', alt }) {
   if (preview) return <span className="pic"><img src={preview} alt={alt || p.name} /></span>;
   if (p.photos?.length) return <span className="pic photo"><img src={asset(p.photos[0])} alt={alt || p.name} loading="lazy" /></span>;
   const color = hex || p.hex || p.variants?.[0]?.hex || '#ffffff';
   const zone = p.zones?.find?.((z) => z.key === view) || p.zones?.[0];
   const a = print && p.customizable !== false && zone?.widthCm && areaOf(p.art, zone), w = a && Math.min(a.w, a.h * 2.4) * 0.92;
-  return <span className="pic"><img src={artUrl(p.art, color, view)} alt={alt || p.name} />{a && <img className="print" src={pub("feather-sm.webp")} alt="" style={{ left: `${(a.cx - w / 2) / 4}%`, top: `${(a.cy - w * 0.175) / 4}%`, width: `${w / 4}%`, transform: a.rot ? `rotate(${a.rot}deg)` : undefined, filter: isLight(surfaceOf(p.art, color)) ? undefined : 'brightness(1.35)' }} />}</span>;
+  return <span className="pic"><img src={artUrl(p.art, color, view)} alt={alt || p.name} />{a && <img className="print" src={pub("abc.webp")} alt="" style={{ left: `${(a.cx - w / 2) / 4}%`, top: `${(a.cy - w * 0.2285) / 4}%`, width: `${w / 4}%`, transform: a.rot ? `rotate(${a.rot}deg)` : undefined, filter: isLight(surfaceOf(p.art, color)) ? undefined : 'brightness(1.35)' }} />}</span>;
 }
 /** Vraies photos des produits en ligne, en alternant les catégories. Vide tant qu'aucun produit n'a de photo. */
 export const realPhotos = (cats, n) => { const l = cats.filter((c) => !c.parent && c.photos?.length).sort((a, b) => b.count - a.count), out = []; for (let k = 0; k < 8; k++) for (const c of l) if (c.photos[k] && !out.includes(c.photos[k])) out.push(c.photos[k]); return out.slice(0, n); };
@@ -41,7 +43,7 @@ export function ProductCard({ p, wide }) {
 }
 export const Loading = ({ what = 'Chargement' }) => <p className="loading" role="status"><span className="spin" /> {what}…</p>;
 export const Failed = ({ error, retry }) => <div className="empty" role="alert"><Icon n="alert" size={36} /><p>{error?.message || error}</p>{retry && <button className="btn" onClick={retry}>Réessayer</button>}</div>;
-export const Empty = ({ children, to, label }) => <div className="empty"><img src={pub("feather-sm.webp")} alt="" width="180" /><p>{children}</p>{to && <Link className="btn" to={to}>{label}</Link>}</div>;
+export const Empty = ({ children, to, label }) => <div className="empty"><img src={pub("abc.webp")} alt="" width="180" /><p>{children}</p>{to && <Link className="btn" to={to}>{label}</Link>}</div>;
 export function Field({ label, hint, wide, children, ...p }) {
   const required = p.required ? <span aria-hidden="true"> *</span> : null;
   return <label className={wide ? 'field wide' : 'field'}><span>{label}{required}</span>{children || (p.rows ? <textarea {...p} /> : <input {...p} />)}{hint && <small>{hint}</small>}</label>;
