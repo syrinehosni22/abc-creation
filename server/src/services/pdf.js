@@ -17,7 +17,7 @@ export function renderPdf(res, kind, docs, settings) {
 }
 function page(pdf, kind, d, s) {
   const title = kind === 'quote' ? 'DEVIS' : kind === 'invoice' && d.invoiceNumber ? 'FACTURE' : 'BON DE COMMANDE';
-  pdf.image(LOGO, 48, 36, { width: 78 });
+  pdf.image(LOGO, 48, 36, { width: 96 });
   pdf.fillColor(NAVY).font('Helvetica-Bold').fontSize(20).text(title, 300, 48, { width: 247, align: 'right' });
   pdf.font('Helvetica').fontSize(10).fillColor(GREY).text(title === 'FACTURE' ? d.invoiceNumber : d.number, { width: 247, align: 'right' });
   pdf.text(`Date : ${day(d.createdAt)}`, { width: 247, align: 'right' });

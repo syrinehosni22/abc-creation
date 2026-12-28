@@ -16,14 +16,14 @@ const P = {
 };
 export const Icon = ({ n, size = 20 }) => <svg className="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n]} /></svg>;
 
-/** Photo du produit, ou illustration teintée portant la plume du logo. */
+/** Photo du produit, ou illustration teintée portant le « ABC » du logo. */
 export function Picture({ p, hex, preview, print = true, view = 'face', alt }) {
   if (preview) return <span className="pic"><img src={preview} alt={alt || p.name} /></span>;
   if (p.photos?.length) return <span className="pic photo"><img src={asset(p.photos[0])} alt={alt || p.name} loading="lazy" /></span>;
   const color = hex || p.hex || p.variants?.[0]?.hex || '#ffffff';
   const zone = p.zones?.find?.((z) => z.key === view) || p.zones?.[0];
   const a = print && p.customizable !== false && zone?.widthCm && areaOf(p.art, zone), w = a && Math.min(a.w, a.h * 2.4) * 0.92;
-  return <span className="pic"><img src={artUrl(p.art, color, view)} alt={alt || p.name} />{a && <img className="print" src={pub("feather-sm.webp")} alt="" style={{ left: `${(a.cx - w / 2) / 4}%`, top: `${(a.cy - w * 0.175) / 4}%`, width: `${w / 4}%`, transform: a.rot ? `rotate(${a.rot}deg)` : undefined, filter: isLight(surfaceOf(p.art, color)) ? undefined : 'brightness(1.35)' }} />}</span>;
+  return <span className="pic"><img src={artUrl(p.art, color, view)} alt={alt || p.name} />{a && <img className="print" src={pub("abc.webp")} alt="" style={{ left: `${(a.cx - w / 2) / 4}%`, top: `${(a.cy - w * 0.2285) / 4}%`, width: `${w / 4}%`, transform: a.rot ? `rotate(${a.rot}deg)` : undefined, filter: isLight(surfaceOf(p.art, color)) ? undefined : 'brightness(1.35)' }} />}</span>;
 }
 /** Vraies photos des produits en ligne, en alternant les catégories. Vide tant qu'aucun produit n'a de photo. */
 export const realPhotos = (cats, n) => { const l = cats.filter((c) => !c.parent && c.photos?.length).sort((a, b) => b.count - a.count), out = []; for (let k = 0; k < 8; k++) for (const c of l) if (c.photos[k] && !out.includes(c.photos[k])) out.push(c.photos[k]); return out.slice(0, n); };
@@ -42,7 +42,7 @@ export function ProductCard({ p, wide }) {
 }
 export const Loading = ({ what = 'Chargement' }) => <p className="loading" role="status"><span className="spin" /> {what}…</p>;
 export const Failed = ({ error, retry }) => <div className="empty" role="alert"><Icon n="alert" size={36} /><p>{error?.message || error}</p>{retry && <button className="btn" onClick={retry}>Réessayer</button>}</div>;
-export const Empty = ({ children, to, label }) => <div className="empty"><img src={pub("feather-sm.webp")} alt="" width="180" /><p>{children}</p>{to && <Link className="btn" to={to}>{label}</Link>}</div>;
+export const Empty = ({ children, to, label }) => <div className="empty"><img src={pub("abc.webp")} alt="" width="180" /><p>{children}</p>{to && <Link className="btn" to={to}>{label}</Link>}</div>;
 export function Field({ label, hint, wide, children, ...p }) {
   const required = p.required ? <span aria-hidden="true"> *</span> : null;
   return <label className={wide ? 'field wide' : 'field'}><span>{label}{required}</span>{children || (p.rows ? <textarea {...p} /> : <input {...p} />)}{hint && <small>{hint}</small>}</label>;
