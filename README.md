@@ -69,7 +69,7 @@ cd server && npm test     # demande un MongoDB local, utilise une base séparée
 
 ## Mise en ligne
 
-1. `server/.env` : `NODE_ENV=production`, `CLIENT_URL` et `SERVER_URL` en https, `PAYMENT_PROVIDER=clictopay` avec les identifiants de votre banque, et un serveur SMTP. Le serveur refuse de démarrer en production avec le paiement simulé.
+1. `server/.env` : `NODE_ENV=production`, `CLIENT_URL` et `SERVER_URL` en https, `PAYMENT_PROVIDER=konnect` avec `KONNECT_URL`, `KONNECT_API_KEY` et `KONNECT_WALLET_ID`, ou `PAYMENT_PROVIDER=clictopay` avec les identifiants de votre banque, et un serveur SMTP. Le serveur refuse de démarrer en production avec le paiement simulé.
 2. `client/.env` : `VITE_API_URL` avec l'adresse du serveur, puis `npm run build`. Publiez le dossier `client/dist`. Toute adresse inconnue doit renvoyer `index.html` (voir `client/nginx.conf`).
 3. Sauvegardez chaque jour la base (`mongodump`) et le dossier `server/uploads`.
 
@@ -90,6 +90,7 @@ Le navigateur calcule le prix pour l'afficher, mais le serveur le recalcule touj
 - Remplacer produits, prix, coûts et stocks d'exemple.
 - Compléter les conditions générales, dont le sort de l'avance en cas d'annulation, et les faire relire par un juriste.
 - Faire valider par un comptable le format et la numérotation des factures.
+- Tester Konnect avec un compte d'essai (dashboard.sandbox.konnect.network). Le code a été vérifié avec une passerelle simulée seulement.
 - Tester ClicToPay avec les identifiants de test de la banque. Le code a été vérifié avec une passerelle simulée seulement.
 
 ## Pas encore inclus

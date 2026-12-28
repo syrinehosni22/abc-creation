@@ -61,7 +61,7 @@ const item = new Schema({
   qty: Number, unit: Number, total: Number, customized: Boolean, marking: Number, discountPct: Number,
 });
 const payment = new Schema({
-  date: { type: Date, default: Date.now }, amount: Number, method: { type: String, enum: ['Carte bancaire', 'Livraison', 'Espèces', 'Virement', 'Chèque'] },
+  date: { type: Date, default: Date.now }, amount: Number, method: { type: String, enum: ['Carte bancaire', 'Konnect', 'Livraison', 'Espèces', 'Virement', 'Chèque'] },
   kind: { type: String, enum: ['deposit', 'balance', 'full', 'refund'] }, reference: String, author: String,
 });
 const orderSchema = new Schema({
@@ -71,7 +71,7 @@ const orderSchema = new Schema({
   customer: contact, address, shippingAddress: address, shippingMode: { type: String, enum: ['home', 'pickup'], default: 'home' },
   items: [item], totals: { type: Schema.Types.Mixed, required: true }, promoCode: String, note: String,
   payments: [payment], paymentPlan: { type: String, enum: ['full', 'deposit', 'delivery'] },
-  gateway: { id: String, amount: Number, kind: String },
+  gateway: { id: String, amount: Number, kind: String, at: Date },
   visualChecked: { type: Boolean, default: false },
   proof: { status: { type: String, enum: ['none', 'sent', 'approved', 'changes'], default: 'none' }, message: String, comment: String, version: { type: Number, default: 0 }, date: Date },
   stockState: { type: String, enum: ['reserved', 'shipped', 'released'], default: 'reserved' },

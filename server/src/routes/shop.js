@@ -10,7 +10,7 @@ import { balanceOf, paidOf, paymentStatus, priceCart, promoError, currentPrice }
 import { identify } from '../services/auth.js';
 import { cleanZones, createOrder, dueNow, findPromo, recordPayment, resolveLines } from '../services/orders.js';
 import { addressOf, contactOf, fail, id, isEmail, num, requireContact, rx, slugify, str, token } from '../services/util.js';
-import { confirmClicToPay, startPayment } from '../services/payment.js';
+import { confirmClicToPay, confirmKonnect, startPayment } from '../services/payment.js';
 import { reserve } from '../services/stock.js';
 import { client, mail } from '../services/mail.js';
 import { renderPdf } from '../services/pdf.js';
@@ -141,6 +141,12 @@ shop.post('/orders/:token/proof', async (req, res) => {
 });
 shop.get('/payments/clictopay/return', async (req, res) => {
   const { order, paid } = await confirmClicToPay(str(req.query.orderId, 80));
+  res.redirect(client(`/commande/${order.token}?paiement=${paid ? 'ok' : 'echec'}`));
+});
+
+shop.get('/payments/konnect/return', async (req, res) => {
+  if (config.provider !== 'konnect') fail(404, 'Page introuvable.');
+  const { order, paid } = await confirmKonnect(str(req.query.payment_ref, 80));
   res.redirect(client(`/commande/${order.token}?paiement=${paid ? 'ok' : 'echec'}`));
 });
 
