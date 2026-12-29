@@ -32,10 +32,10 @@ async function categoryList() {
   return cats.map((c) => ({ ...c, count: total(c), photos: shots(c) }));
 }
 shop.get('/categories', async (_q, res) => res.json(await categoryList()));
-// les grandes cartes de l'accueil : catégories avec une image choisie, puis les plus fournies (la VIP a sa propre section)
+// les grandes cartes de l'accueil : catégories cochées, puis celles qui ont une image, puis les plus fournies (la VIP a sa propre section)
 shop.get('/cards', async (_q, res) => {
-  const list = (await categoryList()).filter((c) => !c.parent && c.count && (c.image || (c.photos.length && !/\bvip\b/i.test(c.name)))).sort((a, b) => !!b.image - !!a.image || b.count - a.count), out = [];
-  list.splice(list.filter((c) => c.image).length >= 6 ? 6 : 3); // une ou deux rangées pleines
+  const list = (await categoryList()).filter((c) => !c.parent && c.count && (c.image || c.spotlight || (c.photos.length && !/\bvip\b/i.test(c.name)))).sort((a, b) => !!b.spotlight - !!a.spotlight || !!b.image - !!a.image || b.count - a.count), out = [];
+  list.splice(list.filter((c) => c.image || c.spotlight).length >= 6 ? 6 : 3); // une ou deux rangées pleines
   for (const c of list) out.push({ slug: c.slug, name: c.name, count: c.count, image: c.image || null, cuts: c.image ? [] : await cardShots(UPLOADS, c.photos), photo: c.photos[0] || null });
   res.json(out);
 });

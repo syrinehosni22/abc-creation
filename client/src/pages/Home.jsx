@@ -38,7 +38,7 @@ export default function Home() {
     </div></section>}
     <SideCats />
     <Vip />
-    <section className="wrap trio">{!cards && !noCards ? [0, 1, 2].map((i) => <span key={i} className="wait" />) : [...(cards || []).map((c) => ({ to: `/boutique?cat=${c.slug}`, name: c.name, note: `${c.count} produit${c.count > 1 ? 's' : ''}`, cover: c.image && asset(c.image), cuts: c.cuts.map(asset), photo: c.photo && asset(c.photo) })),
+    <section className="wrap trio">{!cards && !noCards ? [0, 1, 2].map((i) => <span key={i} className="wait" />) : [...(cards || []).map((c) => ({ to: `/boutique?cat=${c.slug}`, name: c.name, note: `${c.count} produit${c.count > 1 ? 's' : ''}`, cover: c.image && asset(c.image), cuts: c.cuts.length ? c.cuts.map(asset) : c.art && !c.image ? [artUrl(c.art, c.color)] : [], photo: c.photo && asset(c.photo) })),
       ...(photos.length ? [] : SAMPLES.map(([cat, name, note, arts]) => ({ to: `/boutique?cat=${cat}`, name, note, cuts: arts.map(([a, hex]) => artUrl(a, hex)) })))].slice(0, cards?.length === 6 ? 6 : 3).map((c, i) => <Card key={c.to} i={i} {...c} />)}</section>
     <section className="wrap"><div className="tabs" role="tablist">{TABS.map(([, l], i) => <button key={l} role="tab" aria-selected={i === tab} onClick={() => setTab(i)}>{l}</button>)}</div>
       {main.error ? <Failed error={main.error} retry={main.reload} /> : !main.data ? <Loading what="Chargement des produits" /> : <div className="grid">{main.data.items.map((p) => <ProductCard key={p.slug} p={p} />)}</div>}</section>
@@ -47,7 +47,7 @@ export default function Home() {
       {promo.data?.items.length > 0 && <div><Title side={<Link to="/boutique?promo=1">Tout voir</Link>}>En promotion</Title><div className="deals">{promo.data?.items.map((p) => <Link key={p.slug} to={`/produit/${p.slug}`}><Picture p={p} /><span><b>{p.name}</b><Price p={p} /></span></Link>)}</div></div>}
       <div><Title side={<Link to="/boutique?new=1">Tout voir</Link>}>Nouveautés</Title><div className="duo">{fresh.data?.items.map((p) => <ProductCard key={p.slug} p={p} wide />)}</div></div>
     </section>
-    <section className="wrap"><Title>Nos catégories</Title><div className="tiles">{categories.map((c) => <Link key={c.slug} to={`/boutique?cat=${c.slug}`} style={{ '--c': c.color }}><h3>{c.name}</h3><small>{c.count} produit{c.count > 1 ? 's' : ''}</small>{c.photos?.length ? <img className="real" src={asset(c.photos[0])} alt="" loading="lazy" /> : c.art && <img src={artUrl(c.art, c.color)} alt="" />}</Link>)}</div></section>
+    <section className="wrap"><Title>Nos catégories</Title><div className="tiles">{categories.map((c) => <Link key={c.slug} className={c.image ? 'pictured' : undefined} to={`/boutique?cat=${c.slug}`} style={{ '--c': c.color }}><h3>{c.name}</h3><small>{c.count} produit{c.count > 1 ? 's' : ''}</small>{c.image ? <img className="cover" src={asset(c.image)} alt="" loading="lazy" /> : c.photos?.length ? <img className="real" src={asset(c.photos[0])} alt="" loading="lazy" /> : c.art && <img src={artUrl(c.art, c.color)} alt="" />}</Link>)}</div></section>
     <About short />
   </>;
 }
