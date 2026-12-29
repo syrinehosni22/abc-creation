@@ -52,6 +52,12 @@ async function cut(dir, url) {
   memo.set(url, out); return out;
 }
 
+/** Trois produits détourés, les plus parlants d'une liste de photos, pour composer la carte d'une catégorie. */
+export async function cardShots(dir, photos) {
+  const ok = []; for (const u of photos) { const c = await cut(dir, u); if (c && c.pale < 0.4) ok.push(c); }
+  return ok.sort((a, b) => b.score - a.score).slice(0, 3).map((c) => c.url);
+}
+
 const FIELDS = 'name slug category photos featured bannerAt price promoPrice promoEnds quoteOnly customizable art zones variants.color variants.hex';
 export const BANNER_MAX = 10;
 async function build(dir) {
