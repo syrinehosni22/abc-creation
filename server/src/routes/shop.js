@@ -1,4 +1,4 @@
-import { bannerItems } from '../services/banner.js';
+import { bannerItems, cardShots } from '../services/banner.js';
 import { vipSection } from '../services/vip.js';
 import { Router } from 'express';
 import multer from 'multer';
@@ -23,12 +23,19 @@ const slow = rateLimit({ windowMs: 10 * 60e3, limit: 150, standardHeaders: true,
 const PUBLIC_SETTINGS = ['shopName', 'phone', 'whatsapp', 'email', 'address', 'hours', 'facebook', 'instagram', 'shippingFee', 'freeShippingFrom', 'depositRate', 'vatRate', 'techniques', 'terms', 'faq'];
 
 shop.get('/settings', async (_q, res) => { const s = await getSettings(); res.json(Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, s[k]]))); });
-shop.get('/categories', async (_q, res) => {
+async function categoryList() {
   const [cats, counts] = await Promise.all([Category.find().sort('order name').lean(), Product.aggregate([{ $match: { active: true } }, { $sort: { featured: -1, _id: 1 } }, { $group: { _id: '$category', n: { $sum: 1 }, photos: { $push: { $first: '$photos' } } } }])]);
   const own = (c) => counts.find((x) => String(x._id) === String(c._id))?.n || 0, total = (c) => cats.filter((x) => String(x.parent) === String(c._id)).reduce((s, x) => s + total(x), own(c));
   // quelques vraies photos par catégorie, sous-catégories comprises, pour illustrer l'accueil
   const shots = (c) => [...(counts.find((x) => String(x._id) === String(c._id))?.photos.filter(Boolean).slice(0, 8) || []), ...cats.filter((x) => String(x.parent) === String(c._id)).flatMap(shots)].slice(0, 8);
-  res.json(cats.map((c) => ({ ...c, count: total(c), photos: shots(c) })));
+  return cats.map((c) => ({ ...c, count: total(c), photos: shots(c) }));
+}
+shop.get('/categories', async (_q, res) => res.json(await categoryList()));
+// les grandes cartes de l'accueil : catégories avec une image choisie, puis les plus fournies (la VIP a sa propre section)
+shop.get('/cards', async (_q, res) => {
+  const list = (await categoryList()).filter((c) => !c.parent && c.count && (c.image || (c.photos.length && !/\bvip\b/i.test(c.name)))).sort((a, b) => !!b.image - !!a.image || b.count - a.count).slice(0, 3), out = [];
+  for (const c of list) out.push({ slug: c.slug, name: c.name, count: c.count, image: c.image || null, cuts: c.image ? [] : await cardShots(UPLOADS, c.photos), photo: c.photos[0] || null });
+  res.json(out);
 });
 const publicProduct = ({ cost, sold, supplier, supplierId, ...p }) => ({ ...p, currentPrice: currentPrice(p), variants: p.variants.map(({ reserved, minStock, ...v }) => v) });
 
