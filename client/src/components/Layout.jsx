@@ -45,7 +45,7 @@ export default function Layout() {
       <div className="help"><Icon n="help" size={42} />{s?.phone || s?.email ? <p>{s.phone && <span><b>Support :</b> <a href={`tel:${s.phone.replace(/[^+\d]/g, '')}`}>{s.phone}</a></span>}{s.email && <span><b>E-mail :</b> <a href={`mailto:${s.email}`}>{s.email}</a></span>}</p> : <p><b>Besoin d’aide ?</b><Link to="/contact">Contactez-nous</Link></p>}</div>
     </div></div>
     <main id="contenu"><Outlet /></main>
-    {!/^\/(panier|commander|demande-de-devis|personnaliser|paiement-test)(\/|$)/.test(loc.pathname) && <Place />}
+    {loc.pathname === '/' && <Place />}
     <Footer s={s} />
     {DEMO && <DemoBar />}
   </>;
