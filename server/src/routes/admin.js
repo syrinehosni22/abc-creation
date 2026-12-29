@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { Category, Clipart, ExportLog, Message, Order, Product, Promo, Quote, Settings, StockMovement, User, getSettings } from '../models/index.js';
+import { Banner, Category, Clipart, ExportLog, Message, Order, Product, Promo, Quote, Settings, StockMovement, User, getSettings } from '../models/index.js';
 import { balanceOf, computeStats, paidOf, paymentStatus, preparationBlock, priceCart, round, NEXT } from '../domain.js';
 import { identify, publicUser, role } from '../services/auth.js';
 import { fail, id, isEmail, num, range, rx, slugify, str } from '../services/util.js';
@@ -10,13 +10,13 @@ import { recordPayment, setStatus } from '../services/orders.js';
 import { client, mail } from '../services/mail.js';
 import { exportData, findOrders } from '../services/exports.js';
 import { renderPdf } from '../services/pdf.js';
-import { saveImage, upload } from './shop.js';
-import { BANNER_MAX, refreshBanner } from '../services/banner.js';
+import { saveImage, upload, UPLOADS } from './shop.js';
+import { BANNER_MAX, refreshBanner, shrinkBanner } from '../services/banner.js';
 import { products as seedProducts } from '../seed-data.js';
 
 export const admin = Router();
 admin.use(identify, role('admin', 'commercial'));
-admin.use('/products', (req, res, next) => { if (req.method !== 'GET') res.on('finish', refreshBanner); next(); });
+admin.use(['/products', '/banners'], (req, res, next) => { if (req.method !== 'GET') res.on('finish', refreshBanner); next(); });
 const only = role('admin');
 const who = (req) => `${req.user.firstName || ''} ${req.user.lastName || ''}`.trim() || req.user.email;
 
@@ -191,6 +191,18 @@ const crud = (path, Model, body) => {
 };
 crud('/promos', Promo, (b) => { const p = { code: str(b.code, 40).toUpperCase(), type: b.type === 'fixed' ? 'fixed' : 'percent', value: num(b.value), minimum: Math.max(0, num(b.minimum)), ends: b.ends ? new Date(`${str(b.ends, 10)}T23:59:59`) : null, active: !!b.active }; if (!p.code || !(p.value > 0) || (p.type === 'percent' && p.value > 100)) fail(400, 'Indiquez un code et une valeur valides.'); return p; });
 crud('/categories', Category, (b) => { const name = str(b.name, 80); if (!name) fail(400, 'Indiquez un nom.'); return { name, slug: slugify(name), color: /^#[\da-f]{6}$/i.test(b.color) ? b.color : '#0b1f4b', art: str(b.art, 30), order: num(b.order), parent: b.parent ? id(b.parent) : null }; });
+/* Images de la bannière d'accueil */
+const bannerText = (b) => { const link = str(b.link, 300); if (link && !/^(\/(?!\/)|https?:\/\/)\S*$/.test(link)) fail(400, 'Le lien doit commencer par / ou https://'); return { name: str(b.name, 120), link }; };
+const bannerList = () => Banner.find().sort('order createdAt').lean();
+admin.get('/banners', async (_q, res) => res.json(await bannerList()));
+admin.post('/banners', only, async (req, res) => {
+  if (!/^\/uploads\/[\w-]+\.\w+$/.test(req.body.image || '')) fail(400, 'Choisissez une image.'); if ((await Banner.countDocuments()) >= 12) fail(409, 'La bannière contient déjà 12 images. Supprimez-en une d’abord.');
+  const image = await shrinkBanner(UPLOADS, req.body.image).catch((e) => { console.error(e.message); fail(400, 'Cette image ne peut pas être lue. Essayez en JPG ou PNG.'); }), top = await Banner.findOne().sort('-order').lean();
+  res.status(201).json(await Banner.create({ ...bannerText(req.body), image, order: (top?.order ?? -1) + 1 }));
+});
+admin.put('/banners/order', only, async (req, res) => { const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).slice(0, 12).map(id); await Promise.all(ids.map((x, order) => Banner.updateOne({ _id: x }, { order }))); res.json(await bannerList()); });
+admin.put('/banners/:id', only, async (req, res) => res.json(await Banner.findByIdAndUpdate(id(req.params.id), { ...bannerText(req.body), active: req.body.active !== false }, { returnDocument: 'after' }) || fail(404, 'Image introuvable.')));
+admin.delete('/banners/:id', only, async (req, res) => { await Banner.deleteOne({ _id: id(req.params.id) }); res.json({ ok: true }); });
 crud('/cliparts', Clipart, (b) => { const c = { name: str(b.name, 80), category: str(b.category, 60), image: /^\/uploads\/[\w.-]+$/.test(b.image || '') ? b.image : undefined, rights: str(b.rights, 300), active: b.active !== false }; if (!c.name || !c.rights) fail(400, 'Indiquez un nom et la preuve des droits d’utilisation.'); return c; });
 admin.get('/messages', async (_q, res) => res.json(await Message.find().sort('-createdAt').limit(200).lean()));
 admin.post('/messages/:id/read', async (req, res) => { await Message.updateOne({ _id: id(req.params.id) }, { read: true }); res.json({ ok: true }); });

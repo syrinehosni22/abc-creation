@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import { Category, Product } from '../models/index.js';
+import { Banner, Category, Product } from '../models/index.js';
 
 /** Rend transparent le blanc relié au bord et les trous (anses, anneaux). Renvoie null si la photo ne s'y prête pas. */
 export function cutPixels(d, w, h) {
@@ -58,6 +58,8 @@ async function build(dir) {
   const show = (p, c) => { const { photos, category, featured, bannerAt, _id, ...rest } = p; return { ...rest, photo: c?.url || photos?.[0] || null, cut: !!c, hue: c?.hue ?? null }; };
   // jusqu'à quatre autres articles de la même catégorie, posés autour du produit
   const company = async (list, main) => { const ok = []; for (const p of list) { const c = await cut(dir, p.photos[0]); if (c && c.pale < 0.3 && c.url !== main.url) ok.push({ p, c }); } return ok.sort((a, b) => b.c.score - a.c.score).slice(0, 4).map(({ p, c }) => ({ slug: p.slug, name: p.name, photo: c.url, cut: true })); };
+  // 0. les images envoyées dans l'administration passent en premier
+  const pictures = (await Banner.find({ active: true }).sort('order createdAt').lean()).map((b) => ({ slug: `image-${b._id}`, image: true, name: b.name, link: b.link, photo: b.image }));
   // 1. les articles choisis dans l'administration, dans l'ordre où ils ont été cochés
   const chosen = await Product.find({ active: true, bannerAt: { $ne: null } }).select(FIELDS).sort('bannerAt').limit(BANNER_MAX).lean();
   if (chosen.length) {
@@ -66,8 +68,9 @@ async function build(dir) {
       const c = p.photos?.[0] && (await cut(dir, p.photos[0])), near = c ? await Product.find({ active: true, category: p.category, _id: { $ne: p._id }, 'photos.0': { $exists: true } }).select(FIELDS).sort({ featured: -1, _id: 1 }).limit(10).lean() : [];
       out.push({ ...show(p, c), others: await company(near, c) });
     }
-    return out;
+    return [...pictures, ...out];
   }
+  if (pictures.length) return pictures;
   // 2. sinon un choix automatique : cinq produits colorés de catégories différentes
   const [cats, items] = await Promise.all([Category.find().select('parent').lean(), Product.find({ active: true, 'photos.0': { $exists: true } }).select(FIELDS).sort({ featured: -1, _id: 1 }).lean()]);
   const parent = new Map(cats.map((c) => [String(c._id), c.parent && String(c.parent)])), top = (id) => { let k = String(id); for (let i = 0; i < 6 && parent.get(k); i++) k = parent.get(k); return k; };
@@ -78,6 +81,12 @@ async function build(dir) {
     if (win) best.push({ ...win, others: await company(g.slice(0, 8).filter((p) => p !== win.p), win.c) });
   }
   return best.sort((a, b) => b.c.score - a.c.score).slice(0, 5).map(({ p, c, others }) => ({ ...show(p, c), others }));
+}
+/** Allège une image de bannière : 1 920 pixels de large au plus, en WebP. */
+export async function shrinkBanner(dir, url) {
+  const name = `banniere-${path.parse(url).name}.webp`;
+  await sharp(path.join(dir, path.basename(url))).rotate().resize({ width: 1920, height: 1400, fit: 'inside', withoutEnlargement: true }).webp({ quality: 84 }).toFile(path.join(dir, name));
+  return `/uploads/${name}`;
 }
 let last = { at: 0, run: null };
 /** Produits de la bannière. Le choix est revu après chaque modification de produit, et au moins une fois par minute. */
