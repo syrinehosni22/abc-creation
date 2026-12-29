@@ -192,7 +192,7 @@ const crud = (path, Model, body) => {
 crud('/promos', Promo, (b) => { const p = { code: str(b.code, 40).toUpperCase(), type: b.type === 'fixed' ? 'fixed' : 'percent', value: num(b.value), minimum: Math.max(0, num(b.minimum)), ends: b.ends ? new Date(`${str(b.ends, 10)}T23:59:59`) : null, active: !!b.active }; if (!p.code || !(p.value > 0) || (p.type === 'percent' && p.value > 100)) fail(400, 'Indiquez un code et une valeur valides.'); return p; });
 // icône de la barre de l'accueil ; vide : choisie d'après le nom
 admin.put('/categories/:id/icon', only, async (req, res) => {
-  const b = req.body, set = { icon: /^[a-z]\w{0,19}$/.test(b.icon || '') ? b.icon : '', iconColor: /^#[\da-f]{6}$/i.test(b.iconColor || '') ? b.iconColor : '', iconHidden: !!b.iconHidden };
+  const b = req.body, set = { icon: /^[a-z]\w{0,19}$/.test(b.icon || '') ? b.icon : '', iconColor: /^#[\da-f]{6}$/i.test(b.iconColor || '') ? b.iconColor : '', iconHidden: !!b.iconHidden, spotlight: !!b.spotlight };
   res.json(await Category.findByIdAndUpdate(id(req.params.id), set, { returnDocument: 'after' }) || fail(404, 'Élément introuvable.'));
 });
 // image de la carte de la catégorie sur l'accueil ; vide : une mosaïque de ses produits
