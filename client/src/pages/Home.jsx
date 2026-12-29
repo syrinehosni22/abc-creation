@@ -4,6 +4,7 @@ import { api, asset, dt, pub } from '../lib/api.js';
 import { artUrl } from '../lib/art.js';
 import { useLoad, useShop } from '../lib/store.jsx';
 import { BannerSlides } from '../components/Banner.jsx';
+import { Vip } from '../components/Vip.jsx';
 import { Failed, Icon, Loading, Picture, Price, ProductCard, Title, realPhotos } from '../components/ui.jsx';
 
 const TABS = [['', 'Sélection'], ['sort=sold', 'Meilleures ventes'], ['new=1', 'Nouveautés']];
@@ -30,6 +31,7 @@ export default function Home() {
     </>}</section>
     <section className="wrap"><div className="tabs" role="tablist">{TABS.map(([, l], i) => <button key={l} role="tab" aria-selected={i === tab} onClick={() => setTab(i)}>{l}</button>)}</div>
       {main.error ? <Failed error={main.error} retry={main.reload} /> : !main.data ? <Loading what="Chargement des produits" /> : <div className="grid">{main.data.items.map((p) => <ProductCard key={p.slug} p={p} />)}</div>}</section>
+    <Vip />
     <section className="band"><div className="wrap">{photos.length > 3 ? <div className="band-real">{(photos.length > 7 ? photos.slice(4) : photos.slice(0, 4)).map((u) => <img key={u} src={asset(u)} alt="" loading="lazy" />)}</div> : <div className="band-art"><img src={artUrl('tee', '#1c1d22')} alt="" /><img className="on" src={pub("abc.webp")} alt="" /></div>}<div><h2>Dessinez, ajustez, commandez</h2><ol><li>Choisissez un produit, sa couleur et vos tailles.</li><li>Ajoutez vos textes, vos images ou un motif de la bibliothèque.</li><li>Vérifiez l’aperçu de chaque face et le détail du prix.</li></ol><Link className="btn big" to="/boutique?customizable=1">Choisir un article</Link></div></div></section>
     <section className={promo.data?.items.length ? 'wrap split' : 'wrap split solo'}>
       {promo.data?.items.length > 0 && <div><Title side={<Link to="/boutique?promo=1">Tout voir</Link>}>En promotion</Title><div className="deals">{promo.data?.items.map((p) => <Link key={p.slug} to={`/produit/${p.slug}`}><Picture p={p} /><span><b>{p.name}</b><Price p={p} /></span></Link>)}</div></div>}
