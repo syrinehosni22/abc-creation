@@ -96,6 +96,8 @@ export const Design = model('Design', new Schema({
 export const Clipart = model('Clipart', new Schema({
   name: String, category: String, svg: String, image: String, rights: String, active: { type: Boolean, default: true },
 }, opts));
+/** Image de la bannière d'accueil. */
+export const Banner = model('Banner', new Schema({ image: String, name: String, link: String, order: { type: Number, default: 0 }, active: { type: Boolean, default: true } }, opts));
 export const Promo = model('Promo', new Schema({
   code: { type: String, unique: true, uppercase: true, trim: true }, type: { type: String, enum: ['percent', 'fixed'], default: 'percent' },
   value: Number, minimum: { type: Number, default: 0 }, ends: Date, active: { type: Boolean, default: true }, uses: { type: Number, default: 0 },
