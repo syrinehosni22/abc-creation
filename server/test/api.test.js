@@ -49,8 +49,8 @@ test('avance obligatoire pour un article personnalisé', async () => {
   let o = (await api('GET', `/orders/${body.token}`)).body;
   assert.equal(o.totals.total, 64); assert.equal(o.totals.deposit, 28); assert.equal(o.due.amount, 28); // (22+6) x 2 + 8 de livraison
   const s = await stock(tee, 'Noir', 'M'); assert.equal(s.available, before - 2); assert.equal(s.reserved, 2);
-  const id = o._id; await api('POST', `/admin/orders/${id}/status`, { status: 'confirmed' }, adminToken); await api('POST', `/admin/orders/${id}/check`, {}, adminToken);
-  const blocked = await api('POST', `/admin/orders/${id}/status`, { status: 'preparing' }, adminToken); assert.equal(blocked.status, 409); assert.match(blocked.body.error, /Avance/);
+  const id = o._id; await api('POST', `/admin/orders/${id}/check`, {}, adminToken);
+  const blocked = await api('POST', `/admin/orders/${id}/status`, { status: 'confirmed' }, adminToken); assert.equal(blocked.status, 409); assert.match(blocked.body.error, /Avance/);
   o = (await api('POST', `/orders/${body.token}/pay/simulate`)).body; assert.equal(o.paymentStatus, 'deposit_paid'); assert.equal(o.balance, 36);
   assert.equal((await api('POST', `/admin/orders/${id}/status`, { status: 'preparing' }, adminToken)).status, 200);
   await api('POST', `/admin/orders/${id}/status`, { status: 'shipped' }, adminToken); assert.equal((await stock(tee, 'Noir', 'M')).reserved, 0);

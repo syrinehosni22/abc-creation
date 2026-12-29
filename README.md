@@ -70,7 +70,7 @@ cd server && npm test     # demande un MongoDB local, utilise une base séparée
 ## Mise en ligne
 
 1. `server/.env` : `NODE_ENV=production`, `CLIENT_URL` et `SERVER_URL` en https, `PAYMENT_PROVIDER=konnect` avec `KONNECT_URL`, `KONNECT_API_KEY` et `KONNECT_WALLET_ID`, ou `PAYMENT_PROVIDER=clictopay` avec les identifiants de votre banque, et un serveur SMTP. Le serveur refuse de démarrer en production avec le paiement simulé.
-2. `client/.env` : `VITE_API_URL` avec l'adresse du serveur, puis `npm run build`. Publiez le dossier `client/dist`. Toute adresse inconnue doit renvoyer `index.html` (voir `client/nginx.conf`).
+2. `client/.env` : `VITE_API_URL` avec l'adresse du serveur, puis `npm run build`. Publiez le dossier `client/dist`. Nginx : `deploy/abc-creation.conf`. Les pages passent par Node, qui y écrit le titre, la description, le prix et les données structurées pour Google, et sert `/sitemap.xml` et `/robots.txt`. Node lit `client/dist` ; changez ce dossier avec `CLIENT_DIST` s'il est ailleurs.
 3. Sauvegardez chaque jour la base (`mongodump`) et le dossier `server/uploads`.
 
 ## Où modifier quoi
@@ -79,9 +79,16 @@ cd server && npm test     # demande un MongoDB local, utilise une base séparée
 | --- | --- |
 | Taux d'avance, livraison, TVA, tarifs de marquage, coordonnées, conditions générales | Administration, Réglages |
 | Produits, prix, photos, zones imprimables | Administration, Produits |
+| Titre et description Google d'un article | Administration, Produits, fiche de l'article |
+| Images, noms, ordre et icônes des catégories | Administration, Catégories |
+| Qui sommes-nous, carte avant le pied de page | Administration, Présentation |
+| Statuts, transporteur, suivi, encaissement du livreur | Administration, Livraisons |
+| E-mail des alertes, code Google Search Console | Administration, Réglages |
 | Calcul du prix, de l'avance et des statistiques | `server/src/domain.js`, puis recopier dans `client/src/lib/domain.js` |
 | Couleurs et mise en page | `client/src/styles.css` |
 | Illustrations des produits | `client/src/lib/art.js` |
+
+L'avance d'un article personnalisé est de 50 % au minimum (`MIN_DEPOSIT` dans `domain.js`). Payée en ligne, elle confirme la commande. Versée en espèces, l'équipe la valide dans Administration, Livraisons ou Commandes.
 
 Le navigateur calcule le prix pour l'afficher, mais le serveur le recalcule toujours avant d'enregistrer une commande.
 

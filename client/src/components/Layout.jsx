@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { api, DEMO, dt, pub } from '../lib/api.js';
 import { useAction, useShop } from '../lib/store.jsx';
+import { Place } from './About.jsx';
 import { Failed, Icon, Picture, Price } from './ui.jsx';
 
 function Search() {
@@ -31,7 +32,7 @@ export default function Layout() {
   if (failed) return <main className="wrap"><Failed error={failed} retry={reload} /></main>;
   return <>
     <a className="skip" href="#contenu">Aller au contenu</a>
-    <div className="topbar"><div className="wrap"><span>{s ? `Livraison offerte dès ${dt(s.freeShippingFrom)} d’achat` : ' '}</span><nav aria-label="Compte">{user ? <><Link to="/compte">{user.firstName || 'Mon compte'}</Link>{user.role !== 'client' && <Link to="/admin">Administration</Link>}</> : <><Link to="/connexion">Connexion</Link><Link to="/inscription">Créer un compte</Link></>}<Link to="/contact">Contact</Link></nav></div></div>
+    <div className="topbar"><div className="wrap"><span>{s ? `Livraison offerte dès ${dt(s.freeShippingFrom)} d’achat` : ' '}</span><nav aria-label="Compte">{user ? <><Link to="/compte">{user.firstName || 'Mon compte'}</Link>{user.role !== 'client' && <Link to="/admin">Administration</Link>}</> : <><Link to="/connexion">Connexion</Link><Link to="/inscription">Créer un compte</Link></>}<Link to="/qui-sommes-nous" className="who">Qui sommes-nous</Link><Link to="/contact">Contact</Link></nav></div></div>
     <header className="head"><div className="wrap">
       <button className="burger" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon n={menu ? 'close' : 'menu'} size={24} /></button>
       <Link to="/" className="logo" aria-label="ABC Creation, accueil"><img src={pub("logo-abc-creation.webp")} alt="ABC Creation, Creative Print" width="683" height="537" /></Link>
@@ -39,11 +40,12 @@ export default function Layout() {
       <div className="tools"><Link to="/favoris" aria-label={`Favoris, ${fav.length}`}><Icon n="heart" size={24} />{fav.length > 0 && <b>{fav.length}</b>}</Link><Link to={user ? '/compte' : '/connexion'} aria-label="Mon compte" className="acc"><Icon n="user" size={24} /></Link><Link to="/panier" aria-label={`Panier, ${count} article${count > 1 ? 's' : ''}`}><Icon n="cart" size={26} />{count > 0 && <b>{count}</b>}</Link></div>
     </div></header>
     <div className={menu ? 'bar open' : 'bar'}><div className="wrap">
-      <div className="cats" onMouseLeave={() => setCats(false)}><button aria-expanded={cats} onClick={() => setCats(!cats)} onMouseEnter={() => matchMedia('(hover:hover)').matches && setCats(true)}><Icon n="list" size={22} /> Toutes les catégories</button>{(cats || menu) && <ul>{categories.map((c) => <li key={c.slug}><Link to={`/boutique?cat=${c.slug}`} onClick={() => { setCats(false); setMenu(false); }}><i style={{ background: c.color }} />{c.name}<small>{c.count}</small></Link></li>)}</ul>}</div>
+      <div className="cats" onMouseLeave={() => setCats(false)}><button aria-expanded={cats} onClick={() => setCats(!cats)} onMouseEnter={() => matchMedia('(hover:hover)').matches && setCats(true)}><Icon n="list" size={22} /> Toutes les catégories</button>{(cats || menu) && <ul>{categories.map((c) => <li key={c.slug}><Link to={`/boutique?cat=${c.slug}`} onClick={() => { setCats(false); setMenu(false); }}><i style={{ background: c.color }} />{c.name}<small>{c.count}</small></Link></li>)}<li className="cats-sep">Produits personnalisés</li>{[['uv', 'Impression UV'], ['dtf', 'Impression DTF']].map(([k, l]) => <li key={k}><Link to={`/boutique?customizable=1&tech=${k}`} onClick={() => { setCats(false); setMenu(false); }}><Icon n="brush" size={16} />{l}</Link></li>)}</ul>}</div>
       <nav aria-label="Principale">{MENU.map(([to, label]) => <Link key={to} to={to} aria-current={to === here ? 'page' : undefined} onClick={() => setMenu(false)}>{label}</Link>)}</nav>
       <div className="help"><Icon n="help" size={42} />{s?.phone || s?.email ? <p>{s.phone && <span><b>Support :</b> <a href={`tel:${s.phone.replace(/[^+\d]/g, '')}`}>{s.phone}</a></span>}{s.email && <span><b>E-mail :</b> <a href={`mailto:${s.email}`}>{s.email}</a></span>}</p> : <p><b>Besoin d’aide ?</b><Link to="/contact">Contactez-nous</Link></p>}</div>
     </div></div>
     <main id="contenu"><Outlet /></main>
+    {!/^\/(panier|commander|demande-de-devis|personnaliser|paiement-test)(\/|$)/.test(loc.pathname) && <Place />}
     <Footer s={s} />
     {DEMO && <DemoBar />}
   </>;
@@ -72,7 +74,7 @@ function Footer({ s }) {
       <div><h3>Contact</h3>{info?.length ? <ul className="info">{info.map(([i, label, v]) => <li key={i}><Icon n={i} size={24} /><span>{label && <b>{label}</b>} {v}</span></li>)}</ul> : <Link to="/contact">Écrivez-nous</Link>}</div>
       <div><h3>Mon compte</h3><Link to="/compte">Mes commandes</Link><Link to="/compte/devis">Mes devis</Link><Link to="/compte/designs">Mes designs</Link><Link to="/favoris">Mes favoris</Link><Link to="/panier">Mon panier</Link></div>
       <div><h3>Boutique</h3><Link to="/boutique">Tous les produits</Link><Link to="/boutique?promo=1">Promotions</Link><Link to="/boutique?new=1">Nouveautés</Link><Link to="/entreprises">Devis entreprise</Link></div>
-      <div><h3>Informations</h3><Link to="/aide">Questions fréquentes</Link><Link to="/conditions">Conditions générales</Link><Link to="/contact">Nous contacter</Link></div>
+      <div><h3>Informations</h3><Link to="/qui-sommes-nous">Qui sommes-nous</Link><Link to="/aide">Questions fréquentes</Link><Link to="/conditions">Conditions générales</Link><Link to="/contact">Nous contacter</Link></div>
     </div>
     <div className="wrap news"><div><h3>Recevez nos nouveautés</h3><p>Nouveaux produits et promotions, par e-mail.</p></div><form onSubmit={(e) => { e.preventDefault(); act(async () => { await api.post('/newsletter', { email }); setEmail(''); }, 'Votre inscription est enregistrée.'); }}><input type="email" required aria-label="Votre e-mail" placeholder="Votre e-mail" value={email} onChange={(e) => setEmail(e.target.value)} /><button className="btn" disabled={busy}>S’inscrire</button></form></div>
     <div className="wrap legal">© {new Date().getFullYear()} ABC Creation, Creative Print</div>

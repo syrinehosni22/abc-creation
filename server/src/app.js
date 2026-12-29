@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { auth, account } from './routes/auth.js';
 import { UPLOADS, shop } from './routes/shop.js';
 import { admin } from './routes/admin.js';
+import { pages } from './routes/pages.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -19,6 +20,7 @@ app.use('/api/auth', auth);
 app.use('/api/account', account);
 app.use('/api/admin', admin);
 app.use('/api', shop);
+app.use(pages);
 app.use((_q, res) => res.status(404).json({ error: 'Page introuvable.' }));
 app.use((e, _q, res, _n) => {
   if (e.code === 11000) return res.status(409).json({ error: 'Cette valeur existe déjà (référence, nom ou code).' });

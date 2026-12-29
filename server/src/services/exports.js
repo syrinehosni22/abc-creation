@@ -6,7 +6,7 @@ import { fail, range, rx, str } from './util.js';
 const sizes = (i) => Object.entries(i.sizes || {}).map(([s, n]) => `${s}: ${n}`).join(', ');
 const full = (c) => `${c?.firstName || ''} ${c?.lastName || ''}`.trim();
 const addr = (a) => [a?.street, a?.extra, a?.zip, a?.city, a?.region].filter(Boolean).join(', ');
-const PLAN = { full: 'Total par carte', deposit: 'Avance puis solde', delivery: 'À la livraison' };
+const PLAN = { cash: 'Avance en espèces', full: 'Total par carte', deposit: 'Avance puis solde', cash: 'Avance en espèces', delivery: 'À la livraison' };
 const KIND = { deposit: 'Avance', balance: 'Solde', full: 'Total', refund: 'Remboursement' };
 const MOVE = { in: 'Entrée', out: 'Sortie', inventory: 'Inventaire', sale: 'Vente', cancel: 'Annulation', return: 'Retour' };
 

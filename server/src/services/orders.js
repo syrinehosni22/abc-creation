@@ -1,8 +1,9 @@
 import { Order, Product, Promo, getSettings, nextNumber } from '../models/index.js';
-import { NEXT, STATUSES, balanceOf, lineQty, paidOf, preparationBlock, priceCart, priceLine, promoError, round } from '../domain.js';
+import { NEXT, STATUSES, balanceOf, depositLeft, lineQty, paidOf, preparationBlock, priceCart, priceLine, promoError, round } from '../domain.js';
 import { fail, isId, num, str, token } from './util.js';
 import { release, reserve, restock, ship } from './stock.js';
 import { client, mail } from './mail.js';
+import { notify } from './notify.js';
 
 const SRC = /^(\/uploads\/[\w.-]+|data:image\/(png|jpeg|webp|svg\+xml)[;,])/;
 const clean = (e, zone) => {
@@ -73,9 +74,9 @@ export async function createOrder({ lines, customer, address, shippingAddress, s
   const { items, settings } = await resolveLines(lines);
   const promo = await findPromo(promoCode, items);
   const totals = priceCart(items, { promo, shipping: shippingMode, settings });
-  if (!['full', 'deposit', 'delivery'].includes(plan)) fail(400, 'Choisissez un mode de paiement.');
-  if (plan === 'delivery' && totals.customized) fail(400, 'Un article personnalisé exige une avance par carte.');
-  if (plan === 'deposit' && !totals.customized) fail(400, 'L’avance concerne uniquement les articles personnalisés.');
+  if (!['full', 'deposit', 'cash', 'delivery'].includes(plan)) fail(400, 'Choisissez un mode de paiement.');
+  if (plan === 'delivery' && totals.customized) fail(400, 'Un article personnalisé exige une avance, en ligne ou en espèces.');
+  if (['deposit', 'cash'].includes(plan) && !totals.customized) fail(400, 'L’avance concerne uniquement les articles personnalisés.');
   await reserve(items);
   try {
     const order = await Order.create({
@@ -85,8 +86,9 @@ export async function createOrder({ lines, customer, address, shippingAddress, s
     });
     if (promo) await Promo.updateOne({ _id: promo._id }, { $inc: { uses: 1 } });
     await mail(customer.email, `Commande ${order.number} reçue`, [`Bonjour ${customer.firstName},`, `Nous avons bien reçu votre commande de ${totals.total} DT.`,
-      plan === 'delivery' ? 'Vous réglez à la livraison.' : totals.customized ? `Elle sera préparée après le paiement de l’avance de ${totals.deposit} DT et le contrôle du visuel.` : 'Elle sera préparée après votre paiement.'],
+      plan === 'delivery' ? 'Vous réglez à la livraison.' : plan === 'cash' ? `Apportez l’avance de ${totals.deposit} DT en espèces à notre point de vente. Votre commande sera validée dès sa réception.` : totals.customized ? `Elle sera préparée après le paiement de l’avance de ${totals.deposit} DT et le contrôle du visuel.` : 'Elle sera préparée après votre paiement.'],
     { label: 'Suivre ma commande', url: client(`/commande/${order.token}`) });
+    await notify('order', `Nouvelle commande ${order.number}`, `${customer.firstName} ${customer.lastName}, ${totals.total} DT. ${plan === 'cash' ? `Avance de ${totals.deposit} DT en espèces, à valider.` : plan === 'delivery' ? 'Paiement à la livraison.' : 'Paiement en ligne attendu.'}`, `/admin/commandes/${order._id}`);
     return order;
   } catch (e) { await release({ items, number: 'non créée' }, 'Système'); throw e; }
 }
@@ -94,7 +96,7 @@ export async function createOrder({ lines, customer, address, shippingAddress, s
 /** Montant à payer en ligne maintenant. */
 export function dueNow(order) {
   const balance = balanceOf(order);
-  if (order.paymentPlan === 'deposit' && paidOf(order) < order.totals.deposit) return { amount: round(Math.min(balance, order.totals.deposit - paidOf(order))), kind: 'deposit' };
+  if (['deposit', 'cash'].includes(order.paymentPlan) && paidOf(order) < order.totals.deposit) return { amount: round(Math.min(balance, order.totals.deposit - paidOf(order))), kind: 'deposit' };
   return { amount: balance, kind: paidOf(order) > 0 ? 'balance' : 'full' };
 }
 /** Idempotent : une même référence de paiement n'est enregistrée qu'une fois. */
@@ -103,7 +105,7 @@ export async function recordPayment(orderId, { amount, method, kind, reference, 
     { _id: orderId, 'payments.reference': { $ne: reference } },
     { $push: { payments: { amount: round(amount), method, kind, reference, author } } }, { returnDocument: 'after' });
   if (!order) return Order.findById(orderId);
-  if (order.status === 'received' && kind !== 'refund') { order.status = 'confirmed'; order.history.push({ status: 'confirmed', author: author || 'Paiement' }); }
+  if (order.status === 'received' && kind !== 'refund' && !depositLeft(order)) { order.status = 'confirmed'; order.history.push({ status: 'confirmed', author: author || 'Paiement' }); }
   if (!order.invoiceNumber && kind !== 'refund' && balanceOf(order) === 0) order.invoiceNumber = await nextNumber('FAC');
   await order.save();
   if (kind !== 'refund') await mail(order.customer.email, `Paiement reçu, commande ${order.number}`, [`Nous avons reçu votre paiement de ${round(amount)} DT.`, balanceOf(order) ? `Solde restant : ${balanceOf(order)} DT.` : 'Votre commande est entièrement réglée.'], { label: 'Suivre ma commande', url: client(`/commande/${order.token}`) });
@@ -111,6 +113,7 @@ export async function recordPayment(orderId, { amount, method, kind, reference, 
 }
 export async function setStatus(order, status, author, note) {
   if (!NEXT[order.status]?.includes(status)) fail(409, `Passage impossible de « ${STATUSES[order.status]} » à « ${STATUSES[status] || status} ».`);
+  if (status === 'confirmed' && depositLeft(order)) fail(409, `Avance de ${depositLeft(order)} DT non encaissée. Enregistrez-la pour valider la commande.`);
   if (status === 'preparing') { const why = preparationBlock(order); if (why) fail(409, why); }
   const previous = order.status;
   // verrou : deux administrateurs ne peuvent pas appliquer deux fois le même changement
@@ -124,7 +127,7 @@ export async function setStatus(order, status, author, note) {
   }
   if (status === 'delivered' && locked.paymentPlan === 'delivery' && balanceOf(locked) > 0) locked.history.push({ status, author, note: 'Pensez à enregistrer le paiement reçu à la livraison.' });
   await locked.save();
-  await mail(locked.customer.email, `Commande ${locked.number} : ${STATUSES[status]}`, [`Le statut de votre commande est maintenant « ${STATUSES[status]} ».`, note], { label: 'Suivre ma commande', url: client(`/commande/${locked.token}`) });
+  await mail(locked.customer.email, `Commande ${locked.number} : ${STATUSES[status]}`, [`Le statut de votre commande est maintenant « ${STATUSES[status]} ».`, note, status === 'shipped' && locked.delivery?.carrier ? `Transporteur : ${locked.delivery.carrier}${locked.delivery.tracking ? `, numéro de suivi ${locked.delivery.tracking}` : ''}.` : ''], { label: 'Suivre ma commande', url: client(`/commande/${locked.token}`) });
   return locked;
 }
 /** Libère le stock des commandes par carte jamais payées. */

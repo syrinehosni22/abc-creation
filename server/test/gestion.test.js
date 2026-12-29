@@ -1,0 +1,97 @@
+// Avance en espèces, livraisons, alertes, catégories, articles sans prix, présentation et pages pour Google.
+process.env.NODE_ENV = 'test'; process.env.JWT_SECRET = 'x'.repeat(40); process.env.PAYMENT_PROVIDER = 'simulation'; process.env.CLIENT_URL = 'https://boutique.exemple.tn';
+process.env.MONGODB_URI = (process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/abc_creation_test').replace(/([^/?]+)(\?.*)?$/, '$1_gestion$2');
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+process.env.CLIENT_DIST = await fs.mkdtemp(path.join(os.tmpdir(), 'abc-dist-'));
+await fs.writeFile(path.join(process.env.CLIENT_DIST, 'index.html'), '<!DOCTYPE html><html><head><title>x</title>\n<meta name="description" content="x">\n</head><body><div id="root"></div></body></html>');
+const { app } = await import('../src/app.js');
+const { Category, Notification, Order, Product, Settings, User } = await import('../src/models/index.js');
+const { cancelUnpaid } = await import('../src/services/orders.js');
+const { setup } = await import('../src/services/setup.js');
+const { pointOf } = await import('../src/services/map.js');
+const data = await import('../src/seed-data.js');
+const { priceCart, productSeo } = await import('../src/domain.js');
+let root, server, admin, tee, mug;
+const api = async (method, url, body, token) => { const r = await fetch(`${root}/api${url}`, { method, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+const get = async (url) => { const r = await fetch(root + url); return { status: r.status, text: await r.text(), headers: r.headers }; };
+const who = { customer: { firstName: 'Test', lastName: 'Client', email: 'test@exemple.tn', phone: '20000000' }, address: { street: '1 rue Test', city: 'Tunis', region: 'Tunis', zip: '1000' }, acceptTerms: true };
+const custom = () => ({ product: tee._id, color: 'Noir', sizes: { M: 2 }, option: '160 g/m²', technique: 'dtf', zones: { face: [{ id: 'a', type: 'text', text: 'ABC', font: 'Poppins', x: 15, y: 20, w: 20, h: 10, rot: 0 }] } });
+const make = async (plan, lines = [custom()]) => { const r = await api('POST', '/orders', { ...who, lines, plan }); assert.equal(r.status, 201, r.body.error); return { ...r.body, id: String((await Order.findOne({ token: r.body.token }))._id) }; };
+before(async () => {
+  await mongoose.connect(process.env.MONGODB_URI); await mongoose.connection.dropDatabase(); await Promise.all(Object.values(mongoose.models).map((m) => m.syncIndexes()));
+  await Settings.create({ _id: 'main', ...data.settings, techniques: data.settings.techniques.filter((t) => t.key !== 'uv') }); const cats = await Category.insertMany(data.categories);
+  await Product.insertMany(data.products.map((p) => ({ ...p, category: cats.find((c) => c.slug === p.category)._id })));
+  await User.create({ email: 'admin@test.tn', password: await bcrypt.hash('motdepasse', 4), role: 'admin' });
+  server = app.listen(0); root = `http://127.0.0.1:${server.address().port}`; admin = (await api('POST', '/auth/login', { email: 'admin@test.tn', password: 'motdepasse' })).body.token;
+  tee = await Product.findOne({ slug: 't-shirt-classique' }); mug = await Product.findOne({ slug: 'mug-ceramique' });
+});
+after(async () => { server.close(); await mongoose.connection.dropDatabase(); await mongoose.disconnect(); await fs.rm(process.env.CLIENT_DIST, { recursive: true }); });
+
+test('démarrage : la technique UV manquante est ajoutée une seule fois', async () => {
+  await setup(); await setup(); assert.equal((await Settings.findById('main')).techniques.filter((t) => t.key === 'uv').length, 1);
+});
+test('avance de 50 % au minimum, même avec un réglage plus bas', async () => {
+  const t = priceCart([{ total: 100, customized: true, depositRate: 10 }, { total: 100, customized: false }], { settings: { ...data.settings, depositRate: 20, shippingFee: 0 } }); assert.equal(t.deposit, 50);
+  const s = (await api('GET', '/admin/settings', null, admin)).body; assert.equal((await api('PUT', '/admin/settings', { ...s, depositRate: 30 }, admin)).status, 400);
+});
+test('avance en espèces : l’équipe valide, une seule fois', async () => {
+  const o = await make('cash'); assert.equal(o.needsPayment, false);
+  assert.equal((await api('POST', `/admin/orders/${o.id}/status`, { status: 'confirmed' }, admin)).status, 409, 'pas de validation sans avance');
+  await Order.updateOne({ _id: o.id }, { createdAt: new Date(Date.now() - 90 * 3600e3) }, { timestamps: false }); await cancelUnpaid(); assert.equal((await Order.findById(o.id)).status, 'received', 'jamais annulée toute seule');
+  assert.equal((await api('POST', `/admin/orders/${o.id}/cash-deposit`, { amount: 5 }, admin)).status, 400); assert.equal((await api('POST', `/admin/orders/${o.id}/cash-deposit`, {})).status, 401);
+  const r = await Promise.all([1, 2].map(() => api('POST', `/admin/orders/${o.id}/cash-deposit`, {}, admin))), x = await Order.findById(o.id);
+  assert.ok(r.some((y) => y.status === 200)); assert.equal(x.payments.length, 1); assert.equal(x.payments[0].amount, 28); assert.equal(x.payments[0].method, 'Espèces'); assert.equal(x.status, 'confirmed');
+});
+test('une somme partielle ne valide pas la commande ; le client peut passer aux espèces', async () => {
+  const o = await make('deposit'); const c = await api('POST', `/orders/${o.token}/cash`); assert.equal(c.body.paymentPlan, 'cash'); assert.equal(c.body.due.amount, 28);
+  await api('POST', `/admin/orders/${o.id}/payments`, { amount: 10, method: 'Espèces' }, admin); assert.equal((await Order.findById(o.id)).status, 'received');
+  const done = (await api('POST', `/admin/orders/${o.id}/cash-deposit`, {}, admin)).body; assert.equal(done.status, 'confirmed'); assert.equal(done.paid, 28);
+  assert.equal((await api('POST', '/orders', { ...who, lines: [{ product: mug._id, color: 'Blanc', sizes: { Unique: 1 } }], plan: 'cash' })).status, 400, 'réservé aux articles personnalisés');
+});
+test('livraison : transporteur, suivi, encaissement par le livreur', async () => {
+  const o = await make('cash'); await api('POST', `/admin/orders/${o.id}/cash-deposit`, {}, admin); await api('POST', `/admin/orders/${o.id}/check`, {}, admin);
+  assert.equal((await api('PUT', `/admin/orders/${o.id}/delivery`, { carrier: 'Rapide', tracking: 'TN-1', plannedAt: '2027-01-05', note: 'appeler avant' }, admin)).status, 200);
+  const seen = (await api('GET', `/orders/${o.token}`)).body; assert.equal(seen.delivery.tracking, 'TN-1'); assert.equal(seen.delivery.note, undefined, 'note interne cachée');
+  for (const status of ['preparing', 'shipped']) assert.equal((await api('POST', `/admin/orders/${o.id}/status`, { status }, admin)).status, 200);
+  const l = (await api('GET', '/admin/deliveries?status=shipped', null, admin)).body; assert.equal(l.counts.shipped, 1); assert.equal(l.items[0].balance, 36); assert.deepEqual(l.carriers, ['Rapide']);
+  assert.equal((await api('GET', '/admin/deliveries?q=tn-1', null, admin)).body.items.length, 1); assert.equal((await api('GET', '/admin/deliveries')).status, 401);
+  const end = (await api('POST', `/admin/orders/${o.id}/status`, { status: 'delivered', collect: true }, admin)).body; assert.equal(end.balance, 0); assert.match(end.invoiceNumber, /^FAC-/);
+});
+test('alertes : commande et devis, puis lecture', async () => {
+  await Notification.deleteMany({}); const o = await make('cash'); await api('POST', '/quotes', { ...who, lines: [custom()] });
+  let n = (await api('GET', '/admin/notifications', null, admin)).body; assert.equal(n.unread, 2); assert.deepEqual(n.by, { order: 1, quote: 1 }); assert.match(n.items[0].title, /devis/);
+  await api('POST', '/admin/notifications/read', { link: `/admin/commandes/${o.id}` }, admin); n = (await api('GET', '/admin/notifications', null, admin)).body; assert.equal(n.unread, 1);
+  await api('POST', '/admin/notifications/read', {}, admin); assert.equal((await api('GET', '/admin/notifications', null, admin)).body.unread, 0); assert.equal((await api('GET', '/admin/notifications')).status, 401);
+});
+test('articles sans prix supprimés, sauf dans un devis en cours', async () => {
+  const base = { category: tee.category, price: 0, quoteOnly: true, active: true, variants: [{ color: 'Blanc' }] }; const [a, b] = await Product.create([{ ...base, name: 'Vide A', slug: 'vide-a', reference: 'VA' }, { ...base, name: 'Vide B', slug: 'vide-b', reference: 'VB' }]), before = await Product.countDocuments({ price: { $gt: 0 } });
+  await api('POST', '/quotes', { ...who, lines: [{ product: b._id, color: 'Blanc', sizes: { Unique: 5 } }] });
+  assert.deepEqual((await api('DELETE', '/admin/products/unpriced', null, admin)).body, { deleted: 1, kept: 1 }); assert.equal(await Product.exists({ _id: a._id }), null); assert.equal(await Product.countDocuments({ price: { $gt: 0 } }), before);
+});
+test('catégorie renommée : adresse gardée, pas de boucle', async () => {
+  const c = await Category.findOne({ slug: 'textile' }), d = await Category.create({ name: 'Polos', slug: 'polos', parent: c._id });
+  const r = await api('PUT', `/admin/categories/${c._id}`, { name: 'Textile pro', order: 3 }, admin); assert.equal(r.body.slug, 'textile'); assert.equal(r.body.name, 'Textile pro');
+  assert.equal((await api('PUT', `/admin/categories/${c._id}`, { name: 'Textile', parent: d._id }, admin)).status, 400);
+});
+test('présentation et carte', async () => {
+  assert.equal(pointOf('https://www.google.com/maps/place/ABC/@36.8,10.1,17z/data=!3d36.8065!4d10.1815'), '36.8065,10.1815'); assert.equal(pointOf('https://exemple.tn/@36.8,10.1'), '');
+  const r = await api('PUT', '/admin/pages', { about: { title: 'ABC', text: 'Bonjour', points: ['Un', ''] }, location: { link: 'https://www.google.com/maps?q=36.8,10.1' } }, admin); assert.equal(r.body.location.query, '36.8,10.1');
+  const s = (await api('GET', '/settings')).body; assert.equal(s.about.text, 'Bonjour'); assert.deepEqual(s.about.points, ['Un']); assert.equal((await api('PUT', '/admin/pages', { location: { link: 'javascript:alert(1)' } }, admin)).status, 400);
+});
+test('Google : fiche produit, plan du site, pages privées', async () => {
+  await Product.updateOne({ _id: mug._id }, { description: 'Mug </script><b>solide</b>' }); const p = await get('/produit/mug-ceramique'); assert.equal(p.status, 200);
+  assert.match(p.text, /<title>Mug céramique[^<]*<\/title>/); assert.match(p.text, /rel="canonical" href="https:\/\/boutique\.exemple\.tn\/produit\/mug-ceramique"/); assert.match(p.text, /<h1>Mug céramique<\/h1>/); assert.ok(!p.text.includes('</script><b>'));
+  const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/s.exec(p.text)[1]); assert.equal(ld.offers.priceCurrency, 'TND'); assert.equal(ld.offers.price, '14.000'); assert.equal(p.headers.get('content-security-policy'), null);
+  await Product.updateOne({ _id: mug._id }, { seoTitle: 'Mug & photo', seoDescription: 'À vous' }); const q = await get('/produit/mug-ceramique'); assert.match(q.text, /<title>Mug &amp; photo<\/title>/); assert.match(q.text, /content="À vous"/);
+  assert.equal((await get('/produit/inconnu')).status, 404); assert.match((await get('/admin/commandes')).text, /noindex/); assert.equal((await get('/nimporte')).status, 404); assert.equal((await get('/api/nimporte')).status, 404);
+  const map = await get('/sitemap.xml'); assert.match(map.text, /\/produit\/mug-ceramique</); assert.match(map.text, /tech=uv/); assert.match((await get('/robots.txt')).text, /Sitemap: https:\/\/boutique/);
+  assert.match((await get('/boutique?cat=textile')).text, /<h1>Textile pro<\/h1>/); assert.match((await get('/boutique?cat=textile&sort=price')).text, /noindex/);
+  for (const x of data.products) { const s = productSeo(x, data.settings.techniques); assert.ok(s.description.length <= 165 && s.title.length <= 65, x.name); }
+  assert.ok(productSeo({ ...data.products[0], name: 'Un nom de produit vraiment très long qui dépasse largement la limite' }).title.length <= 65);
+});

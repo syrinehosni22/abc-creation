@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 const env = process.env;
 const production = env.NODE_ENV === 'production';
 const strip = (u) => String(u).trim().replace(/\/$/, '');
@@ -7,6 +8,7 @@ export const config = {
   mongo: env.MONGODB_URI || 'mongodb://127.0.0.1:27017/abc_creation',
   clientUrls: (env.CLIENT_URL || 'http://localhost:5173').split(',').map(strip),
   serverUrl: strip(env.SERVER_URL || 'http://localhost:4000'),
+  clientDist: env.CLIENT_DIST || fileURLToPath(new URL('../../client/dist', import.meta.url)),
   jwtSecret: env.JWT_SECRET || '',
   provider: env.PAYMENT_PROVIDER || 'simulation',
   clictopay: { url: env.CLICTOPAY_URL, user: env.CLICTOPAY_USER, password: env.CLICTOPAY_PASSWORD },

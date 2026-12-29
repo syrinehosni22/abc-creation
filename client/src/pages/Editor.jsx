@@ -6,7 +6,7 @@ import { api, dt, readStore, uploadImage, writeStore } from '../lib/api.js';
 import { areaOf, artUrl, isLight, loadable, surfaceOf, svgUrl } from '../lib/art.js';
 import { ARABIC, FONTS, cropImage, dpi, fit, loadFonts, loadPics, nodeOf, removeBackground, snapshot, transfer, uid } from '../lib/design.js';
 import { loadImage } from '../lib/api.js';
-import { priceLine } from '../lib/domain.js';
+import { depositPct, priceLine } from '../lib/domain.js';
 import { useAction, useLoad, useShop } from '../lib/store.jsx';
 import { Dialog, Failed, Icon, Loading, Qty } from '../components/ui.jsx';
 
@@ -103,7 +103,7 @@ function Studio({ p, from, line, saved, color0, settings }) {
         <dl className="totals">{!p.quoteOnly && <><dt>Article</dt><dd>{dt(price.base)}</dd>{price.optionExtra > 0 && <><dt>{option}</dt><dd>+{dt(price.optionExtra)}</dd></>}{price.marks.map((m) => [<dt key={m.zone}>{m.label} <small>{m.area} cm²</small></dt>, <dd key={`${m.zone}d`}>+{dt(m.cost)}</dd>])}{price.variantExtra > 0 && <><dt>Supplément taille</dt><dd>+{dt(price.variantExtra)}</dd></>}{price.discountPct > 0 && <><dt>Remise quantité</dt><dd>-{price.discountPct} %</dd></>}</>}<dt className="grand">{price.qty} pièce{price.qty > 1 ? 's' : ''}</dt><dd className="grand">{p.quoteOnly ? 'Sur devis' : dt(price.total)}</dd></dl>
         {low.length > 0 && <p className="note bad">Une image de cette zone manque de résolution.</p>}
         <button className="btn big full" disabled={busy} onClick={review}>{busy ? 'Préparation…' : big ? 'Continuer vers le devis' : line ? 'Mettre à jour le panier' : 'Vérifier et ajouter'}</button>
-        {!p.quoteOnly && <small className="muted">Une avance de {p.depositRate || settings.depositRate} % est demandée pour les articles personnalisés.</small>}
+        {!p.quoteOnly && <small className="muted">Une avance de {depositPct(p.depositRate, settings)} % est obligatoire pour les articles personnalisés.</small>}
       </aside>
     </div>
     {modal?.type === 'review' && <Review shots={modal.shots} p={p} zones={zones} price={price} big={big} onClose={() => setModal(null)} onOk={() => finish(modal.shots)} />}
