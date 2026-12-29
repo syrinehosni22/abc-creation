@@ -195,6 +195,11 @@ admin.put('/categories/:id/icon', only, async (req, res) => {
   const b = req.body, set = { icon: /^[a-z]\w{0,19}$/.test(b.icon || '') ? b.icon : '', iconColor: /^#[\da-f]{6}$/i.test(b.iconColor || '') ? b.iconColor : '', iconHidden: !!b.iconHidden };
   res.json(await Category.findByIdAndUpdate(id(req.params.id), set, { returnDocument: 'after' }) || fail(404, 'Élément introuvable.'));
 });
+// image de la carte de la catégorie sur l'accueil ; vide : une mosaïque de ses produits
+admin.put('/categories/:id/image', only, async (req, res) => {
+  const image = req.body.image ? await shrinkBanner(UPLOADS, req.body.image).catch((e) => { console.error(e.message); fail(400, 'Cette image ne peut pas être lue. Essayez en JPG ou PNG.'); }) : '';
+  res.json(await Category.findByIdAndUpdate(id(req.params.id), { image }, { returnDocument: 'after' }) || fail(404, 'Élément introuvable.'));
+});
 crud('/categories', Category, (b) => { const name = str(b.name, 80); if (!name) fail(400, 'Indiquez un nom.'); return { name, slug: slugify(name), color: /^#[\da-f]{6}$/i.test(b.color) ? b.color : '#0b1f4b', art: str(b.art, 30), order: num(b.order), parent: b.parent ? id(b.parent) : null }; });
 /* Images de la bannière d'accueil */
 const bannerText = (b) => { const link = str(b.link, 300); if (link && !/^(\/(?!\/)|https?:\/\/)\S*$/.test(link)) fail(400, 'Le lien doit commencer par / ou https://'); return { name: str(b.name, 120), link }; };
