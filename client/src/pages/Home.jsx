@@ -18,7 +18,7 @@ const HUES = [207, 327, 266];
 function Card({ i, to, name, note, cover, cuts, photo }) {
   return <Link to={to} className={cover ? 'own' : undefined} style={{ '--h': HUES[i % 3] }}>
     {cover ? <img className="cover" src={cover} alt="" /> : <span className={`scene c${cuts.length}`}>{cuts.length ? cuts.map((u, k) => <img key={u} className={`k${k + 1}`} src={u} alt="" />) : photo && <img className="plain" src={photo} alt="" />}</span>}
-    <div><small>{note}</small><h2>{name}</h2></div><b>Voir les produits <i><Icon n="right" size={18} /></i></b>
+    <div><small>{note}</small><h2>{name}</h2></div>
   </Link>;
 }
 export default function Home() {
