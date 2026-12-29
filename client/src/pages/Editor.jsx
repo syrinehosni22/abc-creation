@@ -3,9 +3,10 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import * as K from 'react-konva';
 import QRCode from 'qrcode';
 import { api, dt, readStore, uploadImage, writeStore } from '../lib/api.js';
-import { areaOf, artUrl, isLight, loadable, surfaceOf, svgUrl } from '../lib/art.js';
+import { artUrl, isLight, loadable, surfaceOf, svgUrl } from '../lib/art.js';
 import { ARABIC, FONTS, cropImage, dpi, fit, loadFonts, loadPics, nodeOf, removeBackground, snapshot, transfer, uid } from '../lib/design.js';
-import { loadImage } from '../lib/api.js';
+import { asset, loadImage } from '../lib/api.js';
+import { sceneOf } from '../lib/scene.js';
 import { depositPct, priceLine } from '../lib/domain.js';
 import { useAction, useLoad, useShop } from '../lib/store.jsx';
 import { Dialog, Failed, Icon, Loading, Qty } from '../components/ui.jsx';
@@ -37,9 +38,13 @@ function Studio({ p, from, line, saved, color0, settings }) {
   }, []); // eslint-disable-line
   const [zones, setZones] = useState(start.zones), [color, setColor] = useState(start.color), [sizes, setSizes] = useState(start.sizes), [option, setOption] = useState(start.option), [technique, setTechnique] = useState(start.technique);
   const [zoneKey, setZoneKey] = useState(() => p.zones.find((z) => start.zones[z.key]?.length)?.key || p.zones[0].key), [sel, setSel] = useState(null), [panel, setPanel] = useState('text'), [modal, setModal] = useState(null), [designId, setDesignId] = useState(saved?._id);
+  const [view, setView] = useState(from?.view || {}), [scene, setScene] = useState(null);
   const hist = useRef({ past: [], next: [], at: 0, tag: '' }), [, tick] = useState(0);
   const zone = p.zones.find((z) => z.key === zoneKey), els = zones[zoneKey] || [], cur = els.find((e) => e.id === sel);
   const variants = p.variants.filter((v) => v.color === color), hex = variants[0].hex;
+  // vraie photo du produit et cadre d'impression ; la photo suit la couleur, sauf si le client en a choisi une
+  useEffect(() => { let on = true; sceneOf(p, zone, hex, view[zoneKey]).then((s) => on && setScene({ ...s, zone: zoneKey })).catch(() => {}); return () => { on = false; }; }, [p, zoneKey, hex, view[zoneKey]]); // eslint-disable-line
+  const sc = scene?.zone === zoneKey ? scene : null, surface = sc?.hex || surfaceOf(p.art, hex);
   const clean = Object.fromEntries(Object.entries(sizes).filter(([s, n]) => n > 0 && variants.some((v) => v.size === s)));
   const price = priceLine(p, { color, sizes: clean, option, technique, zones }, settings);
 
@@ -72,11 +77,11 @@ function Studio({ p, from, line, saved, color0, settings }) {
   const importFile = (file) => file && act(async () => { const r = await uploadImage(file), k = Math.min(zone.widthCm * 0.7 / r.width, zone.heightCm * 0.7 / r.height); add({ type: 'image', src: r.url, name: file.name, pxW: r.width, pxH: r.height, w: r.width * k, h: r.height * k }); });
   const replaceWith = (file, extra) => act(async () => { const r = await uploadImage(await file); patch({ src: r.url, pxW: r.width, pxH: r.height, h: cur.w * r.height / r.width, ...extra }); });
   const state = () => ({ product: p._id, color, option, technique, sizes: clean, zones: Object.fromEntries(Object.entries(zones).filter(([, l]) => l.length)) });
-  const shots = async () => Object.fromEntries(await Promise.all(p.zones.filter((z) => zones[z.key]?.length).map(async (z) => [z.key, await snapshot(p, hex, z, zones[z.key])])));
+  const shots = async () => Object.fromEntries(await Promise.all(p.zones.filter((z) => zones[z.key]?.length).map(async (z) => [z.key, await snapshot(p, hex, z, zones[z.key], view[z.key])])));
   const save = (name) => act(async () => { const body = { ...state(), name, previews: await shots() }, d = designId ? await api.put(`/account/designs/${designId}`, body) : await api.post('/account/designs', body); setDesignId(d._id); setModal(null); }, 'Design enregistré dans votre compte.');
   const big = price.qty > p.maxDirectQty || p.quoteOnly, short = !p.allowBackorder && !big && variants.filter((v) => (clean[v.size] || 0) > v.available);
   const review = () => { if (!price.qty) return toast('Indiquez au moins une quantité.', true); if (!price.customized) return toast('Ajoutez un texte, une image ou un motif avant de continuer.', true); if (short?.length) return toast(`Stock insuffisant pour la taille ${short.map((v) => v.size).join(', ')}.`, true); act(async () => { setSel(null); setModal({ type: 'review', shots: await shots() }); }); };
-  const finish = (previews) => { addLine({ key: line?.key, slug: p.slug, name: p.name, art: p.art, hex, photo: p.photos[0], ...state(), previews }); writeStore(`abc.draft.${p.slug}`, null); toast(line ? 'Design mis à jour.' : 'Article ajouté au panier.'); nav(big ? '/demande-de-devis' : '/panier'); };
+  const finish = (previews) => { addLine({ key: line?.key, slug: p.slug, name: p.name, art: p.art, hex, photo: p.photos[0], view, ...state(), previews }); writeStore(`abc.draft.${p.slug}`, null); toast(line ? 'Design mis à jour.' : 'Article ajouté au panier.'); nav(big ? '/demande-de-devis' : '/panier'); };
   const h = hist.current, low = els.filter((e) => dpi(e) && dpi(e) < 150);
 
   return <div className="studio">
@@ -84,7 +89,7 @@ function Studio({ p, from, line, saved, color0, settings }) {
     <div className="studio-in">
       <div className="tools-pane"><div className="tool-tabs" role="tablist">{[['text', 'Texte', 'text'], ['image', 'Image', 'image'], ['art', 'Motifs', 'shapes'], ['qr', 'QR code', 'qr'], ['layers', 'Calques', 'layers']].map(([k, l, i]) => <button key={k} role="tab" aria-selected={panel === k} onClick={() => setPanel(k)}><Icon n={i} size={22} />{l}</button>)}</div>
         <div className="tool-body">
-          {panel === 'text' && <TextPanel cur={cur} zone={zone} hex={surfaceOf(p.art, hex)} add={add} patch={patch} />}
+          {panel === 'text' && <TextPanel cur={cur} zone={zone} hex={surface} add={add} patch={patch} />}
           {panel === 'image' && <><label className="drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); importFile(e.dataTransfer.files[0]); }}><Icon n="image" size={30} /><b>{busy ? 'Import en cours…' : 'Choisir ou déposer une image'}</b><small>PNG, JPG, WebP ou SVG, 15 Mo maximum</small><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => { importFile(e.target.files[0]); e.target.value = ''; }} /></label>{cur?.type === 'image' && <><p className={dpi(cur) < 150 ? 'note bad' : 'note good'}>{dpi(cur) < 100 ? 'Image trop petite : elle sera floue à cette taille.' : dpi(cur) < 150 ? 'Qualité moyenne à cette taille. Réduisez l’image ou choisissez un fichier plus grand.' : 'Bonne qualité à cette taille.'} <small>({dpi(cur)} points par pouce)</small></p><div className="row"><button className="btn small ghost" disabled={busy} onClick={() => replaceWith(removeBackground(cur.src))}><Icon n="wand" size={16} /> Retirer le fond</button><button className="btn small ghost" onClick={() => setModal({ type: 'crop' })}><Icon n="crop" size={16} /> Recadrer</button></div></>}</>}
           {panel === 'art' && <Cliparts add={(c) => act(async () => { const src = c.svg ? svgUrl(c.svg) : c.image, img = await loadImage(loadable(src)), w = Math.min(zone.widthCm, zone.heightCm) * 0.5; add({ type: 'clipart', src, name: c.name, w, h: w * (img.height / img.width || 1) }); })} />}
           {panel === 'qr' && <form className="form one" onSubmit={(e) => { e.preventDefault(); const text = new FormData(e.target).get('t').trim(); if (text) act(async () => { const w = Math.min(zone.widthCm, zone.heightCm) * 0.5; add({ type: 'qr', name: 'QR code', src: await QRCode.toDataURL(text, { width: 900, margin: 2, errorCorrectionLevel: 'M' }), w, h: w }); }); }}><label className="field"><span>Lien ou texte du QR code</span><input name="t" required maxLength={300} placeholder="https://" /></label><button className="btn">Ajouter le QR code</button><small>Gardez au moins 2 cm de côté et testez-le avec votre téléphone sur l’aperçu.</small></form>}
@@ -92,11 +97,12 @@ function Studio({ p, from, line, saved, color0, settings }) {
         </div></div>
       <div className="stage-pane">
         <div className="obj-bar" aria-label="Objet sélectionné">{cur ? <><button aria-label="Dupliquer" onClick={duplicate}><Icon n="copy" size={18} /></button><button aria-label="Mettre devant" onClick={() => order(1)}><Icon n="up" size={18} /></button><button aria-label="Mettre derrière" className="turn" onClick={() => order(-1)}><Icon n="up" size={18} /></button><button aria-label="Miroir" onClick={() => patch({ flip: !cur.flip })}><Icon n="flip" size={18} /></button><button onClick={() => patch({ x: zone.widthCm / 2 })}>Centrer ↔</button><button onClick={() => patch({ y: zone.heightCm / 2 })}>Centrer ↕</button><button aria-label={cur.locked ? 'Déverrouiller' : 'Verrouiller'} onClick={() => patch({ locked: !cur.locked })}><Icon n={cur.locked ? 'lock' : 'unlock'} size={18} /></button><button aria-label="Supprimer" onClick={() => remove(cur.id)}><Icon n="trash" size={18} /></button><span>{cur.w.toFixed(1)} x {cur.h.toFixed(1)} cm</span></> : <span>Touchez un objet pour le modifier</span>}</div>
-        <Canvas p={p} hex={hex} zone={zone} els={els} sel={sel} setSel={(id) => { setSel(id); const e = els.find((x) => x.id === id); if (e) setPanel(e.type === 'text' ? 'text' : e.type === 'image' ? 'image' : panel); }} commit={commit} />
-        <div className="zones" role="tablist" aria-label="Zones à personnaliser">{p.zones.map((z) => <button key={z.key} role="tab" aria-selected={z.key === zoneKey} onClick={() => { setZoneKey(z.key); setSel(null); }}><img src={artUrl(p.art, hex, z.key)} alt="" />{z.label}{zones[z.key]?.length > 0 && <i aria-label="contient un visuel" />}<small>{z.widthCm} x {z.heightCm} cm</small></button>)}</div>
+        <Canvas sc={sc} zone={zone} els={els} sel={sel} setSel={(id) => { setSel(id); const e = els.find((x) => x.id === id); if (e) setPanel(e.type === 'text' ? 'text' : e.type === 'image' ? 'image' : panel); }} commit={commit} />
+        {sc?.real && <div className="views">{p.photos.length > 1 && <div role="group" aria-label="Photo du produit">{p.photos.map((u, n) => <button key={u} aria-label={`Photo ${n + 1}`} aria-pressed={u === sc.src} onClick={() => setView({ ...view, [zoneKey]: u })}><img src={asset(u)} alt="" loading="lazy" /></button>)}</div>}<small>Photo du produit. Visuel imprimé sur : {zone.label}, {zone.widthCm} x {zone.heightCm} cm.</small></div>}
+        <div className="zones" role="tablist" aria-label="Zones à personnaliser">{p.zones.map((z) => <button key={z.key} role="tab" aria-selected={z.key === zoneKey} onClick={() => { setZoneKey(z.key); setSel(null); }}><img src={p.photos.length ? asset(p.photos.includes(z.photo) ? z.photo : view[z.key] || sc?.src || p.photos[0]) : artUrl(p.art, hex, z.key)} alt="" />{z.label}{zones[z.key]?.length > 0 && <i aria-label="contient un visuel" />}<small>{z.widthCm} x {z.heightCm} cm</small></button>)}</div>
       </div>
       <aside className="order-pane">
-        <h2>Couleur : {color}</h2><div className="swatches big">{[...new Map(p.variants.map((v) => [v.color, v.hex])).entries()].map(([c, x]) => <button key={c} title={c} aria-label={c} aria-pressed={c === color} style={{ background: x }} onClick={() => setColor(c)} />)}</div>
+        <h2>Couleur : {color}</h2><div className="swatches big">{[...new Map(p.variants.map((v) => [v.color, v.hex])).entries()].map(([c, x]) => <button key={c} title={c} aria-label={c} aria-pressed={c === color} style={{ background: x }} onClick={() => { setColor(c); setView({}); }} />)}</div>
         <h2>Technique</h2><div className="techs">{p.techniques.map((k) => settings.techniques.find((t) => t.key === k)).filter(Boolean).map((t) => <label key={t.key} className={technique === t.key ? 'pay on' : 'pay'}><input type="radio" name="tech" checked={technique === t.key} onChange={() => setTechnique(t.key)} /><span><b>{t.label}</b>{technique === t.key && t.description}</span></label>)}</div>
         {p.options.length > 0 && <><h2>{p.optionName || 'Option'}</h2><div className="chips">{p.options.map((o) => <button key={o.label} aria-pressed={o.label === option} onClick={() => setOption(o.label)}>{o.label}</button>)}</div></>}
         <h2>Quantités</h2><div className="sizes tight">{variants.map((v) => <div key={v.size}>{v.size !== 'Unique' && <b>{v.size}</b>}<Qty value={sizes[v.size] || 0} label={`quantité ${v.size}`} onChange={(n) => setSizes({ ...sizes, [v.size]: n })} /></div>)}</div>
@@ -113,17 +119,16 @@ function Studio({ p, from, line, saved, color0, settings }) {
   </div>;
 }
 
-function Canvas({ p, hex, zone, els, sel, setSel, commit }) {
-  const box = useRef(null), tr = useRef(null), group = useRef(null), [size, setSize] = useState(0), [bg, setBg] = useState(null), [pics, setPics] = useState({}), [guide, setGuide] = useState({});
+function Canvas({ sc, zone, els, sel, setSel, commit }) {
+  const box = useRef(null), tr = useRef(null), group = useRef(null), [size, setSize] = useState(0), [pics, setPics] = useState({}), [guide, setGuide] = useState({});
   useEffect(() => { const ro = new ResizeObserver(([e]) => setSize(Math.floor(Math.min(e.contentRect.width, 640)))); ro.observe(box.current); return () => ro.disconnect(); }, []);
-  useEffect(() => { let on = true; loadImage(artUrl(p.art, hex, zone.key)).then((i) => on && setBg(i)); return () => { on = false; }; }, [p.art, hex, zone.key]);
   const srcs = els.map((e) => e.src || '').join('|'); useEffect(() => { let on = true; loadPics(els).then((x) => on && setPics(x)); return () => { on = false; }; }, [srcs]); // eslint-disable-line
-  const a = areaOf(p.art, zone), s = size / 400, k = a.k * s, cur = els.find((e) => e.id === sel);
-  useEffect(() => { const n = cur && !cur.locked && group.current?.findOne(`#${sel}`); tr.current?.nodes(n ? [n] : []); tr.current?.getLayer()?.batchDraw(); }, [sel, els, size, pics, cur]);
+  const a = sc?.a || { cx: 200, cy: 200, w: 1, h: 1, rot: 0, k: 1 }, s = size / 400, k = a.k * s, cur = els.find((e) => e.id === sel);
+  useEffect(() => { const n = cur && !cur.locked && group.current?.findOne(`#${sel}`); tr.current?.nodes(n ? [n] : []); tr.current?.getLayer()?.batchDraw(); }, [sel, els, size, pics, cur, sc]);
   const drag = (e, el) => { const n = e.target, near = 6 / k, cx = zone.widthCm / 2, cy = zone.heightCm / 2; let x = n.x() / k, y = n.y() / k; const g = {}; if (Math.abs(x - cx) < near) { x = cx; g.v = 1; } if (Math.abs(y - cy) < near) { y = cy; g.h = 1; } x = Math.max(-el.w / 2 + 0.5, Math.min(zone.widthCm + el.w / 2 - 0.5, x)); y = Math.max(-el.h / 2 + 0.5, Math.min(zone.heightCm + el.h / 2 - 0.5, y)); n.position({ x: x * k, y: y * k }); setGuide(g); };
-  const line = isLight(surfaceOf(p.art, hex)) ? '#0b1f4b' : '#ffffff';
-  return <div className="canvas" ref={box}>{size > 0 && <K.Stage width={size} height={size} onMouseDown={(e) => !e.target.draggable() && setSel(null)} onTouchStart={(e) => !e.target.draggable() && setSel(null)}>
-    <K.Layer listening={false}>{bg && <K.Image image={bg} width={size} height={size} />}</K.Layer>
+  const line = isLight(sc?.hex) ? '#0b1f4b' : '#ffffff';
+  return <div className={sc?.real ? 'canvas real' : 'canvas'} ref={box}>{size > 0 && !sc && <div style={{ height: size }}><Loading what="Photo du produit" /></div>}{size > 0 && sc && <K.Stage width={size} height={size} onMouseDown={(e) => !e.target.draggable() && setSel(null)} onTouchStart={(e) => !e.target.draggable() && setSel(null)}>
+    <K.Layer listening={false}>{sc.real && <K.Rect width={size} height={size} fill="#fff" />}<K.Image image={sc.img} x={sc.box.x * s} y={sc.box.y * s} width={sc.box.w * s} height={sc.box.h * s} /></K.Layer>
     <K.Layer><K.Group ref={group} x={a.cx * s} y={a.cy * s} rotation={a.rot} offsetX={a.w * s / 2} offsetY={a.h * s / 2} clipX={0} clipY={0} clipWidth={a.w * s} clipHeight={a.h * s}>
       {els.map((e) => { const [T, props] = nodeOf(e, k, pics), C = K[T]; if (T === 'Image' && !props.image) return null; return <C key={e.id} id={e.id} {...props} draggable={!e.locked} onMouseDown={() => setSel(e.id)} onTouchStart={() => setSel(e.id)} onDragMove={(ev) => drag(ev, e)} onDragEnd={(ev) => { setGuide({}); const x = ev.target.x() / k, y = ev.target.y() / k; commit((l) => l.map((o) => (o.id === e.id ? { ...o, x, y } : o))); }}
         onTransformEnd={(ev) => { const n = ev.target, f = Math.abs(n.scaleX()), o = { x: n.x() / k, y: n.y() / k, rot: Math.round(n.rotation()) }; n.scale({ x: e.flip ? -1 : 1, y: 1 }); commit((l) => l.map((v) => (v.id === e.id ? { ...v, ...o, w: v.w * f, h: v.h * f, ...(v.size && { size: v.size * f }) } : v))); }} />; })}
@@ -161,5 +166,5 @@ function Crop({ el, onClose, onOk }) {
 }
 function Swap({ p, onClose, onPick }) {
   const { data } = useLoad(() => api.get('/products?customizable=1&limit=48&sort=name'), []);
-  return <Dialog wide title="Changer de produit" onClose={onClose}><p>Votre visuel est repris et adapté à la nouvelle zone d’impression.</p>{!data ? <Loading /> : <div className="arts big">{data.items.filter((x) => x.slug !== p.slug).map((x) => <button key={x.slug} onClick={() => onPick(x.slug)}><img src={artUrl(x.art, x.variants[0].hex)} alt="" />{x.name}</button>)}</div>}</Dialog>;
+  return <Dialog wide title="Changer de produit" onClose={onClose}><p>Votre visuel est repris et adapté à la nouvelle zone d’impression.</p>{!data ? <Loading /> : <div className="arts big">{data.items.filter((x) => x.slug !== p.slug).map((x) => <button key={x.slug} onClick={() => onPick(x.slug)}><img src={x.photos?.length ? asset(x.photos[0]) : artUrl(x.art, x.variants[0].hex)} alt="" loading="lazy" />{x.name}</button>)}</div>}</Dialog>;
 }
