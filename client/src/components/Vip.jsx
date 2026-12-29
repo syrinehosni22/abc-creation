@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { useLoad } from '../lib/store.jsx';
 import { Icon, ProductCard } from './ui.jsx';
 
-/** Section VIP de l'accueil : une marque par onglet. La rangée avance seule d'un produit toutes les 3 secondes, puis passe à la marque suivante ; si le visiteur choisit une marque, elle y reste. Absente si la catégorie VIP est vide. */
+/** Section VIP de l'accueil : une marque par onglet. La rangée avance seule d'un produit toutes les 1,5 seconde, puis passe à la marque suivante ; si le visiteur choisit une marque, elle y reste. Absente si la catégorie VIP est vide. */
 export function Vip() {
   const { data } = useLoad(() => api.get('/vip'), []), [tab, setTab] = useState(0), [edge, setEdge] = useState({ start: true, end: true }), row = useRef(null), box = useRef(null), chosen = useRef(false), reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const [paused, setPaused] = useState(reduced), [hold, setHold] = useState(false);
@@ -18,7 +18,7 @@ export function Vip() {
       const r = row.current, b = box.current?.getBoundingClientRect(); if (!r || document.hidden || b.bottom < 0 || b.top > window.innerHeight) return;
       if (r.scrollLeft + r.clientWidth < r.scrollWidth - 4) { const [a, c] = r.children; r.scrollBy({ left: c.offsetLeft - a.offsetLeft, behavior: 'smooth' }); return; }
       if (n > 1 && !chosen.current) { box.current.style.minHeight = `${b.height}px`; setTab((i) => (i + 1) % n); } else r.scrollTo({ left: 0, behavior: 'smooth' });
-    }, 3000);
+    }, 1500);
     return () => clearInterval(t);
   }, [stop, n, tab]);
   if (!n) return null;
