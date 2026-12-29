@@ -53,11 +53,28 @@ async function cut(dir, url) {
 const FIELDS = 'name slug category photos featured bannerAt price promoPrice promoEnds quoteOnly customizable art zones variants.color variants.hex';
 export const BANNER_MAX = 10;
 async function build(dir) {
+<<<<<<< Updated upstream
   const show = (p, c) => { const { photos, category, featured, bannerAt, _id, ...rest } = p; return { ...rest, photo: c?.url || photos?.[0] || null, cut: !!c }; };
   // 1. les articles choisis dans l'administration, dans l'ordre où ils ont été cochés
   const chosen = await Product.find({ active: true, bannerAt: { $ne: null } }).select(FIELDS).sort('bannerAt').limit(BANNER_MAX).lean();
   if (chosen.length) { const out = []; for (const p of chosen) out.push(show(p, p.photos?.[0] && (await cut(dir, p.photos[0])))); return out; }
   // 2. sinon un choix automatique : quatre produits colorés de catégories différentes
+=======
+  const show = (p, c) => { const { photos, category, featured, bannerAt, _id, ...rest } = p; return { ...rest, photo: c?.url || photos?.[0] || null, cut: !!c, hue: c?.hue ?? null }; };
+  // jusqu'à quatre autres articles de la même catégorie, posés autour du produit
+  const company = async (list, main) => { const ok = []; for (const p of list) { const c = await cut(dir, p.photos[0]); if (c && c.pale < 0.3 && c.url !== main.url) ok.push({ p, c }); } return ok.sort((a, b) => b.c.score - a.c.score).slice(0, 4).map(({ p, c }) => ({ slug: p.slug, name: p.name, photo: c.url, cut: true })); };
+  // 1. les articles choisis dans l'administration, dans l'ordre où ils ont été cochés
+  const chosen = await Product.find({ active: true, bannerAt: { $ne: null } }).select(FIELDS).sort('bannerAt').limit(BANNER_MAX).lean();
+  if (chosen.length) {
+    const out = [];
+    for (const p of chosen) {
+      const c = p.photos?.[0] && (await cut(dir, p.photos[0])), near = c ? await Product.find({ active: true, category: p.category, _id: { $ne: p._id }, 'photos.0': { $exists: true } }).select(FIELDS).sort({ featured: -1, _id: 1 }).limit(10).lean() : [];
+      out.push({ ...show(p, c), others: await company(near, c) });
+    }
+    return out;
+  }
+  // 2. sinon un choix automatique : cinq produits colorés de catégories différentes
+>>>>>>> Stashed changes
   const [cats, items] = await Promise.all([Category.find().select('parent').lean(), Product.find({ active: true, 'photos.0': { $exists: true } }).select(FIELDS).sort({ featured: -1, _id: 1 }).lean()]);
   const parent = new Map(cats.map((c) => [String(c._id), c.parent && String(c.parent)])), top = (id) => { let k = String(id); for (let i = 0; i < 6 && parent.get(k); i++) k = parent.get(k); return k; };
   const groups = new Map(); for (const p of items) { const k = top(p.category); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
