@@ -17,6 +17,7 @@ export const User = model('User', new Schema({
 export const Category = model('Category', new Schema({
   name: { type: String, required: true }, slug: { type: String, required: true, unique: true },
   parent: ref('Category'), color: String, art: String, order: { type: Number, default: 0 },
+  icon: String, iconColor: String, iconHidden: Boolean,
 }, opts));
 
 const variant = new Schema({
