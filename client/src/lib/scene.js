@@ -1,0 +1,186 @@
+// Fond de l'éditeur : la vraie photo du produit, avec la zone d'impression posée dessus.
+// Le cadre vient de l'administration s'il y a été réglé, sinon il est cherché sur la photo : la plus grande surface unie du produit au bon format.
+// Sans photo, l'illustration habituelle sert de fond. Les mesures sont sur un carré de 400.
+import { areaOf, artUrl, surfaceOf } from './art.js';
+import { asset, loadImage } from './api.js';
+
+const N = 160, cache = new Map();
+/** Calcule une seule fois ; en cas d'erreur, un nouvel essai reste possible. */
+const once = (key, make) => { if (!cache.has(key)) cache.set(key, make().catch((e) => { cache.delete(key); throw e; })); return cache.get(key); };
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(String(h).slice(i, i + 2), 16) || 0);
+
+const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h)) }), pen = (c) => c.getContext('2d', { willReadFrequently: true });
+const lum = (r, g, b) => (r * 299 + g * 587 + b * 114) / 1000;
+/** Pose l'image dans un carré de n points et sépare l'objet du fond clair relié aux bords. */
+function lift(img, n, floor = 232) {
+  const s = n / Math.max(img.width, img.height), box = { x: (n - img.width * s) / 2, y: (n - img.height * s) / 2, w: img.width * s, h: img.height * s }, x = pen(canvas(n, n));
+  x.fillStyle = '#fff'; x.fillRect(0, 0, n, n); x.drawImage(img, box.x, box.y, box.w, box.h);
+  const d = x.getImageData(0, 0, n, n).data, mask = new Uint8Array(n * n).fill(1), todo = [], pale = (i) => { const a = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), b = Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); return a > floor && b - a < 14; };
+  const push = (i) => { if (mask[i] && pale(i)) { mask[i] = 0; todo.push(i); } };
+  for (let i = 0; i < n; i++) { push(i); push((n - 1) * n + i); push(i * n); push(i * n + n - 1); }
+  while (todo.length) { const i = todo.pop(), X = i % n; if (X) push(i - 1); if (X < n - 1) push(i + 1); if (i >= n) push(i - n); if (i < n * (n - 1)) push(i + n); }
+  return { d, mask, box };
+}
+/** Objet prêt à recevoir un cadre d'impression. */
+function analyse(img, flat) {
+  const { d, mask, box } = lift(img, N), f = N / 400; let n = 0, x0 = N, x1 = 0, y0 = N, y1 = 0;
+  for (let i = 0; i < N * N; i++) if (mask[i]) { n++; const X = i % N, Y = (i / N) | 0; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+  if (flat && n && x1 - x0 > (y1 - y0) * 2) { // corps blanc sur fond blanc : le contour manquant est rétabli entre le haut et le bas habituels
+    const hi = [], lo = []; for (let X = x0; X <= x1; X++) { let a = -1, b = -1; for (let Y = y0; Y <= y1; Y++) if (mask[Y * N + X]) { if (a < 0) a = Y; b = Y; } if (a >= 0) { hi.push(a); lo.push(b); } }
+    hi.sort((a, b) => a - b); lo.sort((a, b) => a - b); const a = hi[hi.length >> 1], b = lo[lo.length >> 1], pad = Math.round((x1 - x0) * 0.08); for (let X = x0 + pad; X <= x1 - pad; X++) for (let Y = a; Y <= b; Y++) if (!mask[Y * N + X]) { mask[Y * N + X] = 1; n++; }
+  }
+  return { img, d, mask, n, box: { x: box.x / f, y: box.y / f, w: box.w / f, h: box.h / f }, edge: { x: x0 / f, y: y0 / f, w: (x1 - x0 + 1) / f, h: (y1 - y0 + 1) / f } };
+}
+
+/** Articles semblables alignés sur une même photo (six stylos, trois carnets…). Une photo d'un seul article donne une seule pièce. */
+const M = 400;
+/** Rétrécit la zone de r points : ce qui relie deux articles (cordon, ombre, contact) disparaît. */
+function erode(mask, r) {
+  const a = new Uint8Array(M * M), b = new Uint8Array(M * M);
+  for (let y = 0; y < M; y++) for (let x = 0, run = 0; x < M; x++) { run = mask[y * M + x] ? run + 1 : 0; if (run > 2 * r) a[y * M + x - r] = 1; }
+  for (let x = 0; x < M; x++) for (let y = 0, run = 0; y < M; y++) { run = a[y * M + x] ? run + 1 : 0; if (run > 2 * r) b[(y - r) * M + x] = 1; }
+  return b;
+}
+/** Rend à chaque article les points de son contour perdus en rétrécissant. */
+function regrow(tag, mask, list, r) {
+  const near = new Map(list.map((p) => [p.id, p])); let q = []; for (let i = 0; i < M * M; i++) if (tag[i]) { if (near.has(tag[i])) q.push(i); else tag[i] = 0; }
+  for (let k = 0; k < r * 2 + 2; k++) { const n = []; for (const i of q) { const X = i % M; for (const j of [X ? i - 1 : -1, X < M - 1 ? i + 1 : -1, i - M, i + M]) if (j >= 0 && j < M * M && mask[j] && !tag[j]) { tag[j] = tag[i]; n.push(j); } } q = n; }
+  for (const p of list) Object.assign(p, { n: 0, x0: M, x1: 0, y0: M, y1: 0 });
+  for (let i = 0; i < M * M; i++) { const p = near.get(tag[i]); if (p) { const X = i % M, Y = (i / M) | 0; p.n++; p.x0 = Math.min(p.x0, X); p.x1 = Math.max(p.x1, X); p.y0 = Math.min(p.y0, Y); p.y1 = Math.max(p.y1, Y); } }
+}
+function pieces(img) {
+  let one = null;
+  for (const [floor, r] of [[232, 0], [214, 0], [196, 0], [232, 2], [232, 4], [214, 6]]) { // plus strict si une ombre ou un cordon relie les articles
+    const { d, mask: full, box } = lift(img, M, floor), mask = r ? erode(full, r) : full, tag = new Int32Array(M * M), all = []; if (one === null) one = { d, mask, box };
+    for (let s = 0; s < M * M; s++) if (mask[s] && !tag[s]) {
+      const id = all.length + 1, q = [s], p = { id, n: 0, x0: M, x1: 0, y0: M, y1: 0 }; tag[s] = id;
+      while (q.length) { const i = q.pop(), X = i % M, Y = (i / M) | 0; p.n++; p.x0 = Math.min(p.x0, X); p.x1 = Math.max(p.x1, X); p.y0 = Math.min(p.y0, Y); p.y1 = Math.max(p.y1, Y); for (const j of [X ? i - 1 : -1, X < M - 1 ? i + 1 : -1, i - M, i + M]) if (j >= 0 && j < M * M && mask[j] && !tag[j]) { tag[j] = id; q.push(j); } }
+      all.push(p);
+    }
+    const top = Math.max(0, ...all.map((p) => p.n)), w = (p) => p.x1 - p.x0 + 1, h = (p) => p.y1 - p.y0 + 1, big = all.filter((p) => p.n > top * 0.4), mid = [...big].sort((a, b) => h(a) - h(b))[big.length >> 1];
+    const same = big.filter((p) => Math.abs(h(p) - h(mid)) < h(mid) * 0.22 && Math.abs(w(p) - w(mid)) < w(mid) * 0.6);
+    if (same.length < 2 || same.length < big.length * 0.7) continue;
+    if (r) { // séparés de force : seulement des articles entiers, côte à côte
+      const on = one.mask.reduce((s, v) => s + v, 0), tall = Math.max(...same.map(h)), row = [...same].sort((a, b) => a.x0 - b.x0); let top0 = M, low = 0; for (let i = 0; i < M * M; i++) if (one.mask[i]) { const Y = (i / M) | 0; top0 = Math.min(top0, Y); low = Math.max(low, Y); }
+      if (tall < (low - top0) * 0.7 || same.reduce((s, p) => s + p.n, 0) < on * 0.5 || row.some((p, i) => i && p.x0 < row[i - 1].x1 - w(p) * 0.35)) continue;
+      regrow(tag, full, same, r);
+    }
+    return { d, tag, box, mask: full, list: same };
+  }
+  const tag = Int32Array.from(one.mask), on = []; for (let i = 0; i < M * M; i++) if (tag[i]) on.push(i); if (!on.length) return { ...one, tag, list: [] };
+  const X = on.map((i) => i % M), min = (l) => l.reduce((a, b) => Math.min(a, b)), max = (l) => l.reduce((a, b) => Math.max(a, b));
+  return { ...one, tag, list: [{ id: 1, n: on.length, x0: min(X), x1: max(X), y0: (on[0] / M) | 0, y1: (on.at(-1) / M) | 0, alone: true }] };
+}
+const split = (src) => once(`p|${src}`, async () => { const img = await loadImage(asset(src)); return { img, ...pieces(img) }; });
+
+const hue = (r, g, b) => { const a = Math.max(r, g, b), c = a - Math.min(r, g, b); return c ? ((a === r ? (g - b) / c : a === g ? 2 + (b - r) / c : 4 + (r - g) / c) * 60 + 360) % 360 : 0; };
+/** Ressemblance d'un point avec une couleur, de 0 à 1 : par la teinte pour une couleur vive, par la clarté pour noir, gris et blanc. */
+function like(r, g, b, t) {
+  const c = Math.max(r, g, b) - Math.min(r, g, b), l = Math.abs(lum(r, g, b) - t.l); if (t.c < 34) return c < 40 && l < 60 ? 1 - l / 90 : 0;
+  if (c < 34) return 0; const dh = Math.abs(((hue(r, g, b) - t.h + 540) % 360) - 180); return dh < 26 && l < 100 ? 1 - dh / 60 - l / 260 : 0;
+}
+const target = (hex) => { const v = rgb(hex); return { v, l: lum(...v), c: Math.max(...v) - Math.min(...v), h: hue(...v) }; };
+const NATURAL = /standard|choix|bois|bambou|transparent|li[eè]ge|kraft|paille|naturel/i;
+/** Accent de couleur d'un article (clip, bague) et clarté moyenne, pour distinguer des stylos blancs entre eux. */
+function accent(s, q) {
+  let X = 0, Y = 0, k = 0, l = 0; for (let y = q.y0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) { const i = y * M + x; if (s.tag[i] !== q.id) continue; const [r, g, b] = [s.d[i * 4], s.d[i * 4 + 1], s.d[i * 4 + 2]], c = Math.max(r, g, b) - Math.min(r, g, b); l += lum(r, g, b); if (c > 60 || (c > 20 && lum(r, g, b) < 70)) { const t = (hue(r, g, b) * Math.PI) / 180; X += Math.cos(t) * c; Y += Math.sin(t) * c; k++; } }
+  return { share: k / q.n, h: ((Math.atan2(Y, X) * 180) / Math.PI + 360) % 360, l: l / q.n };
+}
+/** Part d'un article qui ressemble à une couleur. */
+function looks(s, q, t) { let sum = 0; for (let y = q.y0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) { const i = y * M + x; if (s.tag[i] === q.id) sum += like(s.d[i * 4], s.d[i * 4 + 1], s.d[i * 4 + 2], t); } return sum / q.n; }
+/** Dans un groupe d'articles semblables, le plus proche de la couleur demandée quand aucun ne lui ressemble franchement. */
+function closest(found, t) {
+  const group = found.filter((x) => !x.q.alone).map((x) => ({ x, a: accent(x.s, x.q) })); if (!group.length) return null;
+  if (t.c >= 34) { const l = group.filter((g) => g.a.share > 0.02).map((g) => ({ x: g.x, gap: Math.abs(((g.a.h - t.h + 540) % 360) - 180) })).sort((a, b) => a.gap - b.gap); return l[0]?.gap < 62 ? l[0].x : null; }
+  const plain = group.filter((g) => g.a.share < 0.03), l = plain.sort((a, b) => Math.abs(a.a.l - t.l) - Math.abs(b.a.l - t.l)); return l.length && Math.abs(l[0].a.l - t.l) < 75 ? l[0].x : null;
+}
+
+/** Un seul article, dans la couleur demandée : pris sur la photo qui la montre, sinon reteinté. Un article long et étroit est couché pour écrire dans le sens de lecture. */
+export const single = (p, hex, only) => { const z = p.zones?.[0], flat = z?.widthCm ? z.widthCm / z.heightCm > 2.5 : p.art === 'pen'; return once(`s|${only || (p.photos || []).join()}|${hex}|${flat}|${(p.variants || []).map((v) => v.hex).join()}`, async () => {
+  const photos = only ? [only] : p.photos, t = target(hex), found = []; let first = null;
+  for (const src of photos) {
+    const s = await split(src).catch(() => null); if (!s?.list.length) continue; first ||= { src, s };
+    for (const q of s.list) found.push({ src, s, q, score: looks(s, q, t) });
+  }
+  if (!first) return null;
+  const colors = new Map((p.variants || []).map((v) => [v.hex, v.color])), top = (list) => list.reduce((a, b) => (b.score > a.score + 0.04 ? b : a)), best = top(found), free = () => { const taken = new Set(); for (const h2 of colors.keys()) if (h2 !== hex) { const x = top(found.map((y) => ({ ...y, score: looks(y.s, y.q, target(h2)) }))); if (x.score > 0.22) taken.add(x.q); } return found.filter((x) => !taken.has(x.q)); }, // un article déjà pris par une autre couleur n'est pas proposé deux fois
+    pick = best.score > 0.22 ? best : found.some((x) => !x.q.alone) ? closest(free(), t) : null, seen = !!pick, other = !seen && colors.size > 1 && !NATURAL.test(colors.get(hex) || '');
+  let tint = other && t.c >= 34; const { src, s, q } = pick || found.find((x) => x.src === first.src), k = Math.max(s.img.width, s.img.height) / M, pad = 3, w = q.x1 - q.x0 + 1 + pad * 2, h = q.y1 - q.y0 + 1 + pad * 2, c = canvas(w * k, h * k), x = pen(c);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(s.img, (s.box.x - q.x0 + pad) * k, (s.box.y - q.y0 + pad) * k, s.box.w * k, s.box.h * k);
+  if (!q.alone || tint) {
+    const im = x.getImageData(0, 0, c.width, c.height), d = im.data, near = (X, Y) => X >= 0 && Y >= 0 && X < M && Y < M && s.tag[Y * M + X] === q.id; let base = null;
+    // à effacer : ce qui appartient au voisin ou au cordon ; le fond clair reste, un article blanc garde ainsi ses contours
+    const alien = (X, Y) => X >= 0 && Y >= 0 && X < M && Y < M && s.mask[Y * M + X] && s.tag[Y * M + X] !== q.id, stray = (X, Y) => alien(X, Y) || ((alien(X - 1, Y) || alien(X + 1, Y)) && !near(X - 1, Y) && !near(X + 1, Y));
+    if (tint) { // teinte dominante de l'article, à remplacer
+      const bins = new Map(); for (let Y = q.y0; Y <= q.y1; Y++) for (let X = q.x0; X <= q.x1; X++) { const i = Y * M + X; if (s.tag[i] !== q.id) continue; const v = [s.d[i * 4], s.d[i * 4 + 1], s.d[i * 4 + 2]], sat = Math.max(...v) - Math.min(...v), key = v.map((z) => z >> 5).join(), b = bins.get(key) || [0, 0, 0, 0, 0]; b[0] += 1 + sat / 70; b[1]++; v.forEach((z, n) => { b[n + 2] += z; }); bins.set(key, b); }
+      const b = [...bins.values()].sort((m, n) => n[0] - m[0])[0], v = b.slice(2).map((z) => z / b[1]); base = { v, l: lum(...v), c: Math.max(...v) - Math.min(...v), h: hue(...v) };
+      // un article vivement coloré se reteinte proprement ; un blanc, un noir ou un métal, non : sa vraie photo est gardée
+      let part = 0; for (let Y = q.y0; Y <= q.y1; Y++) for (let X = q.x0; X <= q.x1; X++) { const i = Y * M + X; if (s.tag[i] === q.id && like(s.d[i * 4], s.d[i * 4 + 1], s.d[i * 4 + 2], base) > 0.3) part++; }
+      if (base.c < 60 || part < q.n * 0.45) { tint = false; base = null; }
+    }
+    for (let Y = 0; Y < c.height; Y++) for (let X = 0; X < c.width; X++) {
+      const i = (Y * c.width + X) * 4, gx = Math.floor(X / k) + q.x0 - pad, gy = Math.floor(Y / k) + q.y0 - pad, inside = near(gx, gy);
+      if (!q.alone && !inside && stray(gx, gy)) { d[i] = d[i + 1] = d[i + 2] = 255; continue; }
+      if (base && inside) { const l = lum(d[i], d[i + 1], d[i + 2]), m = base.c < 34 ? (Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 42 ? Math.max(0, 1 - Math.max(0, Math.abs(l - base.l) - 55) / 45) : 0) : Math.min(1, like(d[i], d[i + 1], d[i + 2], { ...base, l }) * 1.6); if (m > 0) for (let n = 0; n < 3; n++) d[i + n] = d[i + n] * (1 - m) + Math.max(0, Math.min(255, Math.min(238, t.v[n]) + (l - base.l) * 0.85)) * m; }
+    }
+    x.putImageData(im, 0, 0);
+  }
+  let out = c; if (flat && h > w * 1.6) { out = canvas(c.height, c.width); const y = pen(out); y.translate(0, c.width); y.rotate(-Math.PI / 2); y.drawImage(c, 0, 0); }
+  return { src, tint, other: other && !tint, long: flat && Math.max(w, h) > Math.min(w, h) * 3.2, key: `${src}|${q.id}|${hex}`, ...analyse(out, flat) };
+}); };
+
+/** Cherche le plus grand cadre de ce format posé sur le produit, de préférence sur la couleur choisie. Un format très allongé (stylo) peut aussi être tourné. */
+function find(p, ratio, want) {
+  const thin = ratio > 2.5 || ratio < 0.4, turns = thin ? [0, -15, 15, -30, 30, -45, 45, -60, 60, -75, 75, -90] : [0], W = N + 1; let best = null;
+  for (const rot of turns) {
+    const turn = !rot ? 1 : rot === -90 ? 0.92 : 0.74; // droit de préférence, puis à la verticale ; en biais seulement si le produit l’est
+    const t = (rot * Math.PI) / 180, co = Math.cos(t), si = Math.sin(t), m = new Float64Array(W * W), l = new Float64Array(W * W), q = new Float64Array(W * W), t2 = new Float64Array(W * W), h = N / 2;
+    for (let y = 0; y < N; y++) for (let x = 0, a = 0, b = 0, c = 0, e = 0; x < N; x++) {
+      const X = Math.round(h + (x - h) * co - (y - h) * si), Y = Math.round(h + (x - h) * si + (y - h) * co), i = Y * N + X;
+      if (X >= 0 && Y >= 0 && X < N && Y < N && p.mask[i]) { const v = (p.d[i * 4] * 299 + p.d[i * 4 + 1] * 587 + p.d[i * 4 + 2] * 114) / 1000; a++; b += v; c += v * v; if (Math.hypot(p.d[i * 4] - want[0], p.d[i * 4 + 1] - want[1], p.d[i * 4 + 2] - want[2]) < 80) e++; }
+      const o = (y + 1) * W + x + 1; m[o] = m[o - W] + a; l[o] = l[o - W] + b; q[o] = q[o - W] + c; t2[o] = t2[o - W] + e;
+    }
+    const sum = (s, x, y, w, k) => s[(y + k) * W + x + w] - s[y * W + x + w] - s[(y + k) * W + x] + s[y * W + x];
+    for (let big = N * 0.94; big > 9; big *= 0.93) {
+      const w = Math.max(2, Math.round(ratio >= 1 ? big : big * ratio)), k = Math.max(2, Math.round(ratio >= 1 ? big / ratio : big)); if (best && (big / N) * turn * 1.12 < best.score) break; // plus petit : ne peut plus gagner
+      for (let y = 0; y + k <= N; y += 2) for (let x = 0; x + w <= N; x += 2) {
+        const area = w * k, on = sum(m, x, y, w, k); if (on < area * 0.97) continue;
+        const avg = sum(l, x, y, w, k) / on, dev = Math.sqrt(Math.max(0, sum(q, x, y, w, k) / on - avg * avg)), cx = x + w / 2, cy = y + k / 2, X = h + (cx - h) * co - (cy - h) * si, Y = h + (cx - h) * si + (cy - h) * co;
+        const score = (big / N) * turn * (1 - 0.22 * Math.min(1, Math.hypot(X - h, Y - h) / h)) * (1 - Math.min(0.5, dev / 110)) * (1 + 0.12 * (sum(t2, x, y, w, k) / on));
+        if (!best || score > best.score) best = { score, cx: (X * 400) / N, cy: (Y * 400) / N, w: (w * 400) / N, rot };
+      }
+    }
+  }
+  return best;
+}
+const auto = (src, p, zone, hex) => once(`${src}|${zone.widthCm}|${zone.heightCm}|${hex}`, async () => {
+  const ratio = zone.widthCm / zone.heightCm, b = p.n > N * N * 0.94 ? null : find(p, ratio, rgb(hex)); // photo d'ambiance sans fond clair : cadre au centre
+  return b ? { cx: b.cx, cy: b.cy, w: b.w * 0.86, rot: b.rot } : { cx: 200, cy: 200, w: ratio >= 1 ? 170 : 170 * ratio, rot: 0 };
+});
+
+/** Fond et cadre d'impression d'une zone, sur un carré de 400. Le cadre réglé dans l'administration (en %) passe avant la recherche automatique. */
+export async function sceneOf(p, zone, hex) {
+  const one = p.photos?.length ? await single(p, hex, p.photos.includes(zone.photo) ? zone.photo : undefined).catch(() => null) : null;
+  if (!one) return { real: false, img: await loadImage(artUrl(p.art, hex, zone.key)), box: { x: 0, y: 0, w: 400, h: 400 }, a: areaOf(p.art, zone), hex: surfaceOf(p.art, hex) };
+  const ratio = zone.widthCm / zone.heightCm, e = one.edge, big = one.n ? Math.min(2.4, 376 / Math.max(e.w, e.h)) : 1, mx = e.x + e.w / 2, my = e.y + e.h / 2, X = (v) => (v - mx) * big + 200, Y = (v) => (v - my) * big + 200;
+  const put = (r) => ({ cx: X(r.cx), cy: Y(r.cy), w: r.w * big, rot: r.rot }); let r;
+  if (zone.area?.w > 0) r = { cx: zone.area.x * 4, cy: zone.area.y * 4, w: zone.area.w * 4, rot: zone.area.rot || 0 };
+  else if (/^manche/.test(zone.key) && p.zones[0].key !== zone.key) { // manche : à l'échelle de la face, sur le côté du vêtement (la manche gauche est à droite sur la photo)
+    const f = await auto(one.key, one, p.zones[0], hex); r = put({ cx: e.x + e.w * (/gauche/.test(zone.key) ? 0.88 : 0.12), cy: e.y + e.h * 0.27, w: (f.w / p.zones[0].widthCm) * zone.widthCm, rot: 0 });
+  } else if (['tee', 'polo', 'hoodie'].includes(p.art)) { // vêtement : sur la poitrine, plus étroit s'il est porté
+    const worn = e.h > e.w * 1.35; r = put({ cx: e.x + e.w / 2, cy: e.y + e.h * (worn ? 0.46 : 0.5), w: e.w * (worn ? 0.34 : 0.4), rot: 0 });
+  } else r = put(await auto(one.key, one, zone, hex));
+  const a = { ...r, h: r.w / ratio, k: r.w / zone.widthCm }, sum = [0, 0, 0]; let n = 0; // teinte moyenne sous le visuel : elle décide de la couleur du texte et du cadre
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const t = (a.rot * Math.PI) / 180, u = (a.w * i) / 9, v = (a.h * j) / 9, px = Math.round((((a.cx + u * Math.cos(t) - v * Math.sin(t) - 200) / big + mx) * N) / 400), py = Math.round((((a.cy + u * Math.sin(t) + v * Math.cos(t) - 200) / big + my) * N) / 400); if (px < 0 || py < 0 || px >= N || py >= N) continue; n++; for (let c = 0; c < 3; c++) sum[c] += one.d[(py * N + px) * 4 + c]; }
+  return { real: true, tint: one.tint, other: one.other, long: one.long, img: one.img, box: { x: X(one.box.x), y: Y(one.box.y), w: one.box.w * big, h: one.box.h * big }, a, hex: `#${sum.map((v) => Math.round(v / Math.max(1, n)).toString(16).padStart(2, '0')).join('')}` };
+}
+/** Vue rapprochée du cadre, pour poser son visuel sur un article long et fin. */
+export function closeUp(sc) {
+  const z = Math.min(3, 350 / sc.a.w); if (!sc.long || z < 1.2) return sc;
+  return { ...sc, box: { x: (sc.box.x - sc.a.cx) * z + 200, y: (sc.box.y - sc.a.cy) * z + 200, w: sc.box.w * z, h: sc.box.h * z }, a: { ...sc.a, cx: 200, cy: 200, w: sc.a.w * z, h: sc.a.h * z, k: sc.a.k * z } };
+}
+/** Vignette d'un seul article. Une à la fois, pour ne pas bloquer la page. */
+let turn = Promise.resolve();
+export const thumbOf = (p, hex, size = 180) => once(`t|${p.photos?.[0]}|${p.slug}|${hex}|${size}`, () => { const run = turn.then(async () => { const o = p.photos?.length ? await single(p, hex) : null; if (!o) return p.photos?.length ? asset(p.photos[0]) : artUrl(p.art, hex); const c = canvas(size, size), x = pen(c), k = (size * 0.94) / Math.max(o.edge.w, o.edge.h); x.fillStyle = '#fff'; x.fillRect(0, 0, size, size); x.drawImage(o.img, (o.box.x - o.edge.x - o.edge.w / 2) * k + size / 2, (o.box.y - o.edge.y - o.edge.h / 2) * k + size / 2, o.box.w * k, o.box.h * k); return c.toDataURL('image/jpeg', 0.88); }); turn = run.catch(() => {}); return run; });
+/** Image du fond seul, pour l'administration. */
+export const pictureOf = (sc) => { const c = canvas(760, 760), x = pen(c), k = 1.9; x.fillStyle = '#fff'; x.fillRect(0, 0, 760, 760); x.drawImage(sc.img, sc.box.x * k, sc.box.y * k, sc.box.w * k, sc.box.h * k); return c.toDataURL('image/jpeg', 0.9); };

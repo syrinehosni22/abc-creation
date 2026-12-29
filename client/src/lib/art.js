@@ -39,6 +39,7 @@ const DRAW = {
   box: (c) => `<path d="M200 60 L350 130 V280 L200 350 L50 280 V130 Z" fill="${c.b}" ${c.o}/><path d="M50 130 L200 200 L350 130 M200 200 V350" ${c.l}/>`,
 };
 export const ART_KINDS = Object.keys(DRAW);
+export const ART_NAMES = { tee: 'T-shirt', polo: 'Polo', hoodie: 'Sweat à capuche', cap: 'Casquette', apron: 'Tablier', tote: 'Tote bag', backpack: 'Sac à dos', mug: 'Mug', bottle: 'Gourde', notebook: 'Carnet', pen: 'Stylo', usb: 'Clé USB', powerbank: 'Batterie', rollup: 'Roll-up', cushion: 'Coussin', mousepad: 'Tapis de souris', sticker: 'Sticker', giftset: 'Coffret cadeau', tumbler: 'Gobelet isotherme', cable: 'Câble de charge', laptopbag: 'Sacoche d’ordinateur', ecopad: 'Bloc-notes', umbrella: 'Parapluie', keyring: 'Porte-clés', speaker: 'Enceinte', lanyard: 'Badge et tour de cou', calendar: 'Calendrier', sportbag: 'Sac de sport', charger: 'Chargeur sans fil', box: 'Autre objet' };
 // centre et dimensions maximales de la zone imprimable, dans un carré de 400
 const AREA = {
   tee: { face: [200, 222, 156, 210], dos: [200, 212, 168, 224], 'manche-gauche': [200, 180, 130, 130], 'manche-droite': [200, 180, 130, 130] },

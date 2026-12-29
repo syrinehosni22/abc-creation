@@ -79,6 +79,8 @@ cd server && npm test     # demande un MongoDB local, utilise une base séparée
 | --- | --- |
 | Taux d'avance, livraison, TVA, tarifs de marquage, coordonnées, conditions générales | Administration, Réglages |
 | Produits, prix, photos, zones imprimables | Administration, Produits |
+| Endroit du visuel sur la photo dans l'éditeur | Administration, Produits, fiche de l'article, Zone sur la photo |
+| Regroupement des modèles dans l'éditeur (stylos, carnets…) | Administration, Produits, fiche de l'article, Type d'article |
 | Titre et description Google d'un article | Administration, Produits, fiche de l'article |
 | Images, noms, ordre et icônes des catégories | Administration, Catégories |
 | Qui sommes-nous, carte avant le pied de page | Administration, Présentation |

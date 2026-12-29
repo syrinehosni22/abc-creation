@@ -124,12 +124,14 @@ const EXAMPLES = seedProducts.map((p) => p.reference), isExample = (p) => !p.sup
 admin.get('/products', async (req, res) => res.json((await Product.find(req.query.q ? { $or: [{ name: rx(req.query.q) }, { reference: rx(req.query.q) }] } : {}).populate('category', 'name').sort('name').lean()).map((p) => ({ ...p, example: isExample(p) }))));
 admin.get('/products/:id', async (req, res) => res.json(await Product.findById(id(req.params.id)).lean() || fail(404, 'Produit introuvable.')));
 const list = (v) => (Array.isArray(v) ? v : []);
+/** Photo et cadre choisis pour une zone d'impression. Le cadre est en % de l'article affiché seul ; sans photo du produit, il ne sert plus. */
+const place = (z, photos) => { if (!list(photos).length) return {}; const at = (v, lo, hi) => Math.min(hi, Math.max(lo, num(v))), a = z.area; return { ...(z.photo && list(photos).includes(z.photo) && { photo: str(z.photo) }), ...(num(a?.w) > 0 && { area: { x: at(a.x, 0, 100), y: at(a.y, 0, 100), w: at(a.w, 1, 100), rot: at(a.rot, -180, 180) } }) }; };
 function productBody(b) {
   const p = {
     name: str(b.name, 120), slug: slugify(b.slug || b.name), reference: str(b.reference, 40), description: str(b.description, 4000), material: str(b.material, 80), leadTime: str(b.leadTime, 80), category: b.category ? id(b.category?._id || b.category) : null,
     art: str(b.art, 30), photos: list(b.photos).map((x) => str(x)).filter((x) => /^\/uploads\/[\w.-]+$/.test(x)), price: num(b.price, -1), promoPrice: b.promoPrice ? num(b.promoPrice) : null, promoEnds: b.promoEnds ? new Date(b.promoEnds) : null, cost: Math.max(0, num(b.cost)),
     tiers: list(b.tiers).map((t) => ({ qty: num(t.qty), discountPct: Math.min(90, num(t.discountPct)) })).filter((t) => t.qty > 1 && t.discountPct > 0), optionName: str(b.optionName, 40), options: list(b.options).map((o) => ({ label: str(o.label, 60), extra: num(o.extra) })).filter((o) => o.label),
-    quoteOnly: !!b.quoteOnly, maxDirectQty: Math.max(1, num(b.maxDirectQty, 100)), customizable: !!b.customizable, zones: list(b.zones).map((z) => ({ key: slugify(z.key || z.label), label: str(z.label, 40), widthCm: num(z.widthCm), heightCm: num(z.heightCm) })).filter((z) => z.key && z.widthCm > 0 && z.heightCm > 0),
+    quoteOnly: !!b.quoteOnly, maxDirectQty: Math.max(1, num(b.maxDirectQty, 100)), customizable: !!b.customizable, zones: list(b.zones).map((z) => ({ key: slugify(z.key || z.label), label: str(z.label, 40), widthCm: num(z.widthCm), heightCm: num(z.heightCm), ...place(z, b.photos) })).filter((z) => z.key && z.widthCm > 0 && z.heightCm > 0),
     techniques: list(b.techniques).map((t) => str(t, 40)), depositRate: b.depositRate === '' || b.depositRate == null ? null : Math.min(100, Math.max(MIN_DEPOSIT, num(b.depositRate))), allowBackorder: !!b.allowBackorder, active: !!b.active, featured: !!b.featured, isNew: !!b.isNew, seoTitle: str(b.seoTitle, 120), seoDescription: str(b.seoDescription, 320),
   };
   if (!p.name || !p.reference || p.price < 0) fail(400, 'Le nom, la référence et le prix sont obligatoires.');

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, dt, query } from '../lib/api.js';
 import { useLoad, useShop } from '../lib/store.jsx';
 import { priceLine, productSeo } from '../lib/domain.js';
+import { Types } from '../components/Models.jsx';
 import { useSeo } from '../lib/seo.js';
 import { asset } from '../lib/api.js';
 import { artUrl } from '../lib/art.js';
@@ -35,7 +36,7 @@ export function Catalogue() {
       {[['stock', 'En stock'], ['promo', 'En promotion'], ['customizable', 'Personnalisable']].map(([k, l]) => <label className="check" key={k}><input type="checkbox" checked={!!f[k]} onChange={(e) => set({ [k]: e.target.checked ? '1' : '' })} />{l}</label>)}
       {active.length > 0 && <button className="link" onClick={() => setParams({})}>Effacer les filtres</button>}
     </div></aside>
-    <section aria-busy={loading}>{cat?.image && <div className="cat-hero"><img src={asset(cat.image)} alt="" /></div>}{f.customizable && !f.q && <Prints now={f.tech} counts={facets.data?.techniques} pick={(k) => set({ tech: k })} />}{subs.length > 0 && <div className="subs">{subs.map((c) => <Link key={c.slug} to={`/boutique?cat=${c.slug}`}>{(c.image || c.photos?.[0]) && <img src={asset(c.image || c.photos[0])} alt="" />}<span>{c.name}<small>{c.count} article{c.count > 1 ? 's' : ''}</small></span></Link>)}</div>}<div className="title"><h1>{title}</h1><label className="sort">Trier par <select value={f.sort || ''} onChange={(e) => set({ sort: e.target.value })}><option value="">Sélection</option><option value="sold">Meilleures ventes</option><option value="price">Prix croissant</option><option value="-price">Prix décroissant</option><option value="name">Nom</option></select></label></div>
+    <section aria-busy={loading}>{cat?.image && <div className="cat-hero"><img src={asset(cat.image)} alt="" /></div>}{f.customizable && !f.q && !f.tech && !f.cat && !f.page && <><h2>Que voulez-vous personnaliser ?</h2><Types /></>}{f.customizable && !f.q && <Prints now={f.tech} counts={facets.data?.techniques} pick={(k) => set({ tech: k })} />}{subs.length > 0 && <div className="subs">{subs.map((c) => <Link key={c.slug} to={`/boutique?cat=${c.slug}`}>{(c.image || c.photos?.[0]) && <img src={asset(c.image || c.photos[0])} alt="" />}<span>{c.name}<small>{c.count} article{c.count > 1 ? 's' : ''}</small></span></Link>)}</div>}<div className="title"><h1>{title}</h1><label className="sort">Trier par <select value={f.sort || ''} onChange={(e) => set({ sort: e.target.value })}><option value="">Sélection</option><option value="sold">Meilleures ventes</option><option value="price">Prix croissant</option><option value="-price">Prix décroissant</option><option value="name">Nom</option></select></label></div>
       {error ? <Failed error={error} retry={reload} /> : !data ? <Loading what="Chargement des produits" /> : data.items.length ? <><p className="muted">{data.total} produit{data.total > 1 ? 's' : ''}</p><div className="grid three">{data.items.map((p) => <ProductCard key={p.slug} p={p} />)}</div><Pager page={data.page} pages={data.pages} go={(p) => { setParams({ ...f, page: p }); window.scrollTo(0, 0); }} /></> : <Empty>Aucun produit ne correspond. Retirez un filtre ou essayez un autre mot.</Empty>}</section>
   </div>;
 }

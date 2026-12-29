@@ -1,6 +1,6 @@
 // Géométrie des designs. Toutes les mesures sont en centimètres, x et y donnent le centre de l'objet.
 import Konva from 'konva';
-import { areaOf, artUrl } from './art.js';
+import { sceneOf } from './scene.js';
 import { asset, loadImage } from './api.js';
 
 export const FONTS = ['Poppins', 'Montserrat', 'Oswald', 'Anton', 'Bebas Neue', 'Righteous', 'Playfair Display', 'Lobster', 'Pacifico', 'Dancing Script', 'Caveat', 'Permanent Marker', 'Cairo', 'Tajawal', 'Lalezar', 'Amiri', 'Reem Kufi'];
@@ -41,11 +41,12 @@ export function nodeOf(e, k, images) {
 const pics = {};
 export async function loadPics(els) { await Promise.all(els.filter((e) => e.src && !pics[e.src]).map(async (e) => { try { pics[e.src] = await loadImage(asset(e.src)); } catch { /* image supprimée du serveur */ } })); return { ...pics }; }
 
-export async function snapshot(product, hex, zone, els, size = 420) {
-  await loadFonts(els); const images = await loadPics(els), bg = await loadImage(artUrl(product.art, hex, zone.key));
+/** Image du produit avec le visuel, pour le panier, la commande et l'atelier. */
+export async function snapshot(product, hex, zone, els, size = 520) {
+  await loadFonts(els); const images = await loadPics(els), sc = await sceneOf(product, zone, hex), a = sc.a, s = size / 400;
   const stage = new Konva.Stage({ container: document.createElement('div'), width: size, height: size }), layer = new Konva.Layer(); stage.add(layer);
-  layer.add(new Konva.Rect({ width: size, height: size, fill: '#fff' })); layer.add(new Konva.Image({ image: bg, width: size, height: size }));
-  const a = areaOf(product.art, zone), s = size / 400, g = new Konva.Group({ x: a.cx * s, y: a.cy * s, rotation: a.rot, offsetX: a.w * s / 2, offsetY: a.h * s / 2, clipX: 0, clipY: 0, clipWidth: a.w * s, clipHeight: a.h * s });
+  layer.add(new Konva.Rect({ width: size, height: size, fill: '#fff' })); layer.add(new Konva.Image({ image: sc.img, x: sc.box.x * s, y: sc.box.y * s, width: sc.box.w * s, height: sc.box.h * s }));
+  const g = new Konva.Group({ x: a.cx * s, y: a.cy * s, rotation: a.rot, offsetX: a.w * s / 2, offsetY: a.h * s / 2, clipX: 0, clipY: 0, clipWidth: a.w * s, clipHeight: a.h * s });
   for (const e of els) { const [T, p] = nodeOf(e, a.k * s, images); if (T !== 'Image' || p.image) g.add(new Konva[T](p)); }
   layer.add(g); layer.draw(); const url = stage.toDataURL({ mimeType: 'image/jpeg', quality: 0.86, pixelRatio: 1 }); stage.destroy(); return url;
 }

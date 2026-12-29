@@ -36,7 +36,7 @@ const productSchema = new Schema({
   options: [{ _id: false, label: String, extra: Number }], optionName: String,
   quoteOnly: { type: Boolean, default: false }, maxDirectQty: { type: Number, default: 100 },
   customizable: { type: Boolean, default: false },
-  zones: [{ _id: false, key: String, label: String, widthCm: Number, heightCm: Number }],
+  zones: [{ _id: false, key: String, label: String, widthCm: Number, heightCm: Number, photo: String, area: { type: { x: Number, y: Number, w: Number, rot: Number }, default: undefined, _id: false } }], // photo et area : cadre d'impression sur la photo, en %
   techniques: [String], depositRate: Number,
   allowBackorder: { type: Boolean, default: false },
   active: { type: Boolean, default: true, index: true }, featured: Boolean, isNew: Boolean, bannerAt: { type: Date, default: null }, // bannerAt : choisi pour la bannière, dans l'ordre des dates

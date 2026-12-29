@@ -55,6 +55,7 @@ shop.get('/products', async (req, res) => {
   if (q.tech) f.techniques = str(q.tech);
   if (q.stock) f['variants.available'] = { $gt: 0 };
   if (q.customizable) f.customizable = true;
+  if (q.art) f.art = str(q.art, 30);
   if (q.new) f.isNew = true;
   if (q.featured) f.featured = true;
   const now = new Date();
@@ -78,6 +79,11 @@ shop.get('/facets', async (_q, res) => {
     Product.aggregate([{ $match: { active: true, customizable: true } }, { $unwind: '$techniques' }, { $group: { _id: '$techniques', n: { $sum: 1 } } }]),
   ]);
   res.json({ colors: colors.map((c) => ({ color: c._id, hex: c.hex })), materials: materials.filter(Boolean).sort(), techniques: Object.fromEntries(techniques.map((t) => [t._id, t.n])) });
+});
+/** Types d'articles à personnaliser (stylo, bloc-notes, mug…) avec leur nombre de modèles et le premier d'entre eux. */
+shop.get('/types', async (_q, res) => {
+  const list = await Product.aggregate([{ $match: { active: true, customizable: true } }, { $sort: { featured: -1, sold: -1, _id: 1 } }, { $group: { _id: '$art', n: { $sum: 1 }, first: { $first: { slug: '$slug', name: '$name', art: '$art', photos: '$photos', variants: { $map: { input: '$variants', as: 'v', in: { color: '$$v.color', hex: '$$v.hex' } } } } } } }, { $sort: { n: -1, _id: 1 } }]);
+  res.json(list.filter((t) => t._id !== 'box').map((t) => ({ art: t._id, n: t.n, first: t.first })));
 });
 shop.get('/products/:slug', async (req, res) => {
   const p = await Product.findOne({ slug: str(req.params.slug), active: true }).populate('category', 'name slug').lean() || fail(404, 'Ce produit n’existe pas ou n’est plus en vente.');
