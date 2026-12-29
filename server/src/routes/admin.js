@@ -190,6 +190,11 @@ const crud = (path, Model, body) => {
   admin.delete(`${path}/:id`, only, async (req, res) => { if (Model === Category && await Product.exists({ category: id(req.params.id) })) fail(409, 'Cette catégorie contient des produits.'); await Model.deleteOne({ _id: id(req.params.id) }); res.json({ ok: true }); });
 };
 crud('/promos', Promo, (b) => { const p = { code: str(b.code, 40).toUpperCase(), type: b.type === 'fixed' ? 'fixed' : 'percent', value: num(b.value), minimum: Math.max(0, num(b.minimum)), ends: b.ends ? new Date(`${str(b.ends, 10)}T23:59:59`) : null, active: !!b.active }; if (!p.code || !(p.value > 0) || (p.type === 'percent' && p.value > 100)) fail(400, 'Indiquez un code et une valeur valides.'); return p; });
+// icône de la barre de l'accueil ; vide : choisie d'après le nom
+admin.put('/categories/:id/icon', only, async (req, res) => {
+  const b = req.body, set = { icon: /^[a-z]\w{0,19}$/.test(b.icon || '') ? b.icon : '', iconColor: /^#[\da-f]{6}$/i.test(b.iconColor || '') ? b.iconColor : '', iconHidden: !!b.iconHidden };
+  res.json(await Category.findByIdAndUpdate(id(req.params.id), set, { returnDocument: 'after' }) || fail(404, 'Élément introuvable.'));
+});
 crud('/categories', Category, (b) => { const name = str(b.name, 80); if (!name) fail(400, 'Indiquez un nom.'); return { name, slug: slugify(name), color: /^#[\da-f]{6}$/i.test(b.color) ? b.color : '#0b1f4b', art: str(b.art, 30), order: num(b.order), parent: b.parent ? id(b.parent) : null }; });
 /* Images de la bannière d'accueil */
 const bannerText = (b) => { const link = str(b.link, 300); if (link && !/^(\/(?!\/)|https?:\/\/)\S*$/.test(link)) fail(400, 'Le lien doit commencer par / ou https://'); return { name: str(b.name, 120), link }; };
