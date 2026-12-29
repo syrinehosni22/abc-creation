@@ -1,4 +1,5 @@
 import { bannerItems } from '../services/banner.js';
+import { vipSection } from '../services/vip.js';
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'node:path';
@@ -31,6 +32,7 @@ shop.get('/categories', async (_q, res) => {
 });
 const publicProduct = ({ cost, sold, supplier, supplierId, ...p }) => ({ ...p, currentPrice: currentPrice(p), variants: p.variants.map(({ reserved, minStock, ...v }) => v) });
 
+shop.get('/vip', async (_q, res) => res.json(await vipSection(publicProduct)));
 shop.get('/banner', async (_q, res) => res.json(await bannerItems(UPLOADS)));
 shop.get('/products', async (req, res) => {
   const q = req.query, f = { active: true };

@@ -22,16 +22,18 @@ export function cutPixels(d, w, h) {
     while (q.length) { const i = q.pop(); zone.push(i); for (const j of near(i)) if (!bg[j] && !seen[j] && white(j)) { seen[j] = 1; q.push(j); } }
     if (zone.length > n * 0.0012 && zone.length < n * 0.05 && zone.filter((i) => lo(i) >= 252).length > zone.length * 0.9) for (const i of zone) bg[i] = 1;
   }
-  let kept = 0, pale = 0, vivid = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+  let kept = 0, pale = 0, vivid = 0, hx = 0, hy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
   for (let i = 0; i < n; i++) if (!bg[i]) {
     const c = hi(i) - lo(i), x = i % w, y = (i / w) | 0; kept++; vivid += c / 255; if (lo(i) > 190 && c < 18) pale++;
+    if (c > 40) { const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], m = hi(i), a = ((m === r ? (g - b) / c : m === g ? 2 + (b - r) / c : 4 + (r - g) / c) * Math.PI) / 3; hx += Math.cos(a) * c; hy += Math.sin(a) * c; }
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
   if (kept / n < 0.04 || kept / n > 0.85) return null;
   const rim = []; for (let i = 0; i < n; i++) if (!bg[i] && near(i).some((j) => bg[j])) rim.push(i);
   for (const i of rim) { const a = Math.min(1, Math.max(0.15, (255 - lo(i)) / 90)); for (let k = 0; k < 3; k++) d[i * 4 + k] = Math.max(0, (d[i * 4 + k] - 255 * (1 - a)) / a); d[i * 4 + 3] = 255 * a; } // liseré blanc retiré
   for (let i = 0; i < n; i++) if (bg[i]) d[i * 4 + 3] = 0;
-  return { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1, pale: pale / kept, score: vivid / kept + Math.min(0.35, kept / n) };
+  return { left: x0, top: y0, width: x1 - x0 + 1, height: y1 - y0 + 1, pale: pale / kept, score: vivid / kept + Math.min(0.35, kept / n),
+    hue: Math.hypot(hx, hy) / 255 / kept > 0.07 ? Math.round((Math.atan2(hy, hx) * 180) / Math.PI + 360) % 360 : null }; // teinte dominante, pour le fond de la bannière
 }
 
 const memo = new Map(); // photo -> { url, pale, score } ou null
@@ -42,9 +44,9 @@ async function cut(dir, url) {
     const name = path.basename(url), { data, info } = await sharp(path.join(dir, name)).rotate().flatten({ background: '#fff' }).resize(640, 640, { fit: 'inside', withoutEnlargement: true }).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const box = cutPixels(data, info.width, info.height);
     if (box) {
-      const { pale, score, ...area } = box, file = `detoure-${crypto.createHash('sha1').update(`1:${name}`).digest('hex').slice(0, 16)}.webp`;
+      const { pale, score, hue, ...area } = box, file = `detoure-${crypto.createHash('sha1').update(`1:${name}`).digest('hex').slice(0, 16)}.webp`;
       if (!(await fs.access(path.join(dir, file)).then(() => true, () => false))) { await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).extract(area).webp({ quality: 86 }).toFile(path.join(dir, `${file}.tmp`)); await fs.rename(path.join(dir, `${file}.tmp`), path.join(dir, file)); }
-      out = { url: `/uploads/${file}`, pale, score };
+      out = { url: `/uploads/${file}`, pale, score, hue };
     }
   } catch { return null; } // photo illisible ou absente : on passe à la suivante
   memo.set(url, out); return out;
@@ -53,20 +55,29 @@ async function cut(dir, url) {
 const FIELDS = 'name slug category photos featured bannerAt price promoPrice promoEnds quoteOnly customizable art zones variants.color variants.hex';
 export const BANNER_MAX = 10;
 async function build(dir) {
-  const show = (p, c) => { const { photos, category, featured, bannerAt, _id, ...rest } = p; return { ...rest, photo: c?.url || photos?.[0] || null, cut: !!c }; };
+  const show = (p, c) => { const { photos, category, featured, bannerAt, _id, ...rest } = p; return { ...rest, photo: c?.url || photos?.[0] || null, cut: !!c, hue: c?.hue ?? null }; };
+  // jusqu'à quatre autres articles de la même catégorie, posés autour du produit
+  const company = async (list, main) => { const ok = []; for (const p of list) { const c = await cut(dir, p.photos[0]); if (c && c.pale < 0.3 && c.url !== main.url) ok.push({ p, c }); } return ok.sort((a, b) => b.c.score - a.c.score).slice(0, 4).map(({ p, c }) => ({ slug: p.slug, name: p.name, photo: c.url, cut: true })); };
   // 1. les articles choisis dans l'administration, dans l'ordre où ils ont été cochés
   const chosen = await Product.find({ active: true, bannerAt: { $ne: null } }).select(FIELDS).sort('bannerAt').limit(BANNER_MAX).lean();
-  if (chosen.length) { const out = []; for (const p of chosen) out.push(show(p, p.photos?.[0] && (await cut(dir, p.photos[0])))); return out; }
-  // 2. sinon un choix automatique : quatre produits colorés de catégories différentes
+  if (chosen.length) {
+    const out = [];
+    for (const p of chosen) {
+      const c = p.photos?.[0] && (await cut(dir, p.photos[0])), near = c ? await Product.find({ active: true, category: p.category, _id: { $ne: p._id }, 'photos.0': { $exists: true } }).select(FIELDS).sort({ featured: -1, _id: 1 }).limit(10).lean() : [];
+      out.push({ ...show(p, c), others: await company(near, c) });
+    }
+    return out;
+  }
+  // 2. sinon un choix automatique : cinq produits colorés de catégories différentes
   const [cats, items] = await Promise.all([Category.find().select('parent').lean(), Product.find({ active: true, 'photos.0': { $exists: true } }).select(FIELDS).sort({ featured: -1, _id: 1 }).lean()]);
   const parent = new Map(cats.map((c) => [String(c._id), c.parent && String(c.parent)])), top = (id) => { let k = String(id); for (let i = 0; i < 6 && parent.get(k); i++) k = parent.get(k); return k; };
   const groups = new Map(); for (const p of items) { const k = top(p.category); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
   const best = [];
   for (const g of [...groups.values()].sort((a, b) => b.length - a.length).slice(0, 7)) {
     let win = null; for (const p of g.slice(0, 8)) { const c = await cut(dir, p.photos[0]); if (c && c.pale < 0.15 && (!win || c.score > win.c.score)) win = { p, c }; }
-    if (win) best.push(win);
+    if (win) best.push({ ...win, others: await company(g.slice(0, 8).filter((p) => p !== win.p), win.c) });
   }
-  return best.sort((a, b) => b.c.score - a.c.score).slice(0, 4).map(({ p, c }) => show(p, c));
+  return best.sort((a, b) => b.c.score - a.c.score).slice(0, 5).map(({ p, c, others }) => ({ ...show(p, c), others }));
 }
 let last = { at: 0, run: null };
 /** Produits de la bannière. Le choix est revu après chaque modification de produit, et au moins une fois par minute. */
