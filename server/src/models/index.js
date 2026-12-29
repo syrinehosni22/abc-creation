@@ -115,7 +115,7 @@ export const Counter = model('Counter', new Schema({ _id: String, seq: { type: N
 export const Settings = model('Settings', new Schema({
   _id: { type: String, default: 'main' },
   shopName: { type: String, default: 'ABC Creation' }, phone: String, whatsapp: String, email: String, address: String, taxId: String, hours: String,
-  facebook: String, instagram: String, notifyEmail: String, googleVerification: String,
+  facebook: String, instagram: String, upgrades: [String], notifyEmail: String, googleVerification: String,
   about: { show: Boolean, title: String, text: String, image: String, points: { type: [String], default: undefined } },
   location: { show: Boolean, title: String, link: String, query: String, note: String },
   shippingFee: { type: Number, default: 8 }, freeShippingFrom: { type: Number, default: 200 },

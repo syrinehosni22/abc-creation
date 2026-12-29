@@ -15,6 +15,7 @@ export const settings = {
     { key: 'serigraphie', label: 'Sérigraphie', description: 'L’encre passe à travers un écran, une couleur à la fois. Économique pour les grandes quantités.', ratePerCm2: 0.02, minimum: 4 },
     { key: 'sublimation', label: 'Sublimation', description: 'L’encre pénètre la matière. Couleurs vives sur mugs et textiles clairs en polyester.', ratePerCm2: 0.04, minimum: 4 },
     { key: 'uv', label: 'Impression UV', description: 'L’encre est séchée par lumière UV, directement sur l’objet. Précise sur les petites surfaces rigides.', ratePerCm2: 0.08, minimum: 2 },
+    { key: 'uv-dtf', label: 'UV DTF', description: 'Le visuel est imprimé en UV sur un film, puis collé sur l’objet. Couleurs vives et léger relief, idéal sur les surfaces rigides ou courbes : gourdes, mugs, stylos, coffrets.', ratePerCm2: 0.08, minimum: 2 },
     { key: 'gravure', label: 'Gravure laser', description: 'Le laser marque la matière en profondeur, sans encre. Très durable sur métal, bois et cuir.', ratePerCm2: 0.1, minimum: 2 },
   ],
   terms: 'TEXTE À COMPLÉTER. Indiquez ici vos conditions générales de vente : identité de l’entreprise, prix et taxes, avance obligatoire sur les articles personnalisés et sort de cette avance en cas d’annulation, délais, livraison, retours, garanties, données personnelles et litiges. Faites relire ce texte par un juriste.',
@@ -75,7 +76,7 @@ export const products = raw.map(([name, category, art, price, cost, colors, size
   const { options = [], tiers = [], ...rest } = x;
   return {
     name, slug: slugify(name), category, art, price, cost, material, description, leadTime: '3 à 5 jours ouvrés',
-    reference: `ABC-${art.slice(0, 3).toUpperCase()}-${String(i + 1).padStart(3, '0')}`, customizable: true, techniques: techniques.split(','), maxDirectQty: 100,
+    reference: `ABC-${art.slice(0, 3).toUpperCase()}-${String(i + 1).padStart(3, '0')}`, customizable: true, techniques: techniques.split(',').flatMap((t) => (t === 'uv' ? ['uv', 'uv-dtf'] : t)), maxDirectQty: 100,
     zones: (Z[art] || Z.tee).map(([key, label, widthCm, heightCm]) => ({ key, label, widthCm, heightCm })), tiers: tiers.map(([qty, discountPct]) => ({ qty, discountPct })), options: options.map(([label, extra]) => ({ label, extra })),
     ...rest, featured: !!x.featured, isNew: !!x.isNew, quoteOnly: !!x.quoteOnly, active: true, sold: 0,
     variants: colors.split(',').flatMap((color, a) => sizes.map((size, b) => ({ color, hex: C[color], size, extra: size === '2XL' ? 3 : size === '750 ml' ? 8 : size === '32 Go' ? 9 : 0, available: (i * 7 + a * 13 + b * 5) % 23 === 0 ? 2 : 24 + ((i * 11 + a * 17 + b * 7) % 60), reserved: 0, minStock: 5 }))),

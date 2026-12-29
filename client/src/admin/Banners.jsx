@@ -4,7 +4,7 @@ import { api, asset, uploadImage } from '../lib/api.js';
 import { useAction, useLoad, useShop } from '../lib/store.jsx';
 import { Failed, Field, Icon, Loading, useConfirm } from '../components/ui.jsx';
 
-const PAGES = [['/boutique', 'Toute la boutique'], ['/boutique?promo=1', 'Promotions'], ['/boutique?new=1', 'Nouveautés'], ['/boutique?customizable=1', 'Articles à personnaliser'], ['/boutique?customizable=1&tech=uv', 'Impression UV'], ['/boutique?customizable=1&tech=dtf', 'Impression DTF'], ['/qui-sommes-nous', 'Qui sommes-nous'], ['/entreprises', 'Devis entreprise'], ['/contact', 'Contact']];
+const PAGES = [['/boutique', 'Toute la boutique'], ['/boutique?promo=1', 'Promotions'], ['/boutique?new=1', 'Nouveautés'], ['/boutique?customizable=1', 'Articles à personnaliser'], ['/boutique?customizable=1&tech=uv', 'Impression UV'], ['/boutique?customizable=1&tech=dtf', 'Impression DTF'], ['/boutique?customizable=1&tech=uv-dtf', 'Impression UV DTF'], ['/qui-sommes-nous', 'Qui sommes-nous'], ['/entreprises', 'Devis entreprise'], ['/contact', 'Contact']];
 /** Une image : aperçu au format de la bannière, page ouverte au clic, ordre et suppression. */
 function Row({ x, i, n, links, move, save, remove, locked }) {
   const [f, set] = useState({ name: x.name || '', link: x.link || '' }), known = !f.link || links.some(([v]) => v === f.link), [own, setOwn] = useState(!known), changed = f.name !== (x.name || '') || f.link !== (x.link || '');
