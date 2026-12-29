@@ -87,7 +87,8 @@ test('catégorie renommée : adresse gardée, pas de boucle', async () => {
 test('cadre d’impression réglé sur une photo du produit', async () => {
   const p = (await api('GET', `/admin/products/${tee._id}`, null, admin)).body, photo = '/uploads/tee.jpg', body = { ...p, category: String(p.category), photos: [photo], zones: p.zones.map((z, i) => ({ ...z, photo: i ? '/uploads/autre.jpg' : photo, area: { x: 40, y: 250, w: 30, rot: 10 } })) };
   const r = await api('PUT', `/admin/products/${tee._id}`, body, admin); assert.equal(r.status, 200, r.body.error);
-  const seen = (await api('GET', `/products/${p.slug}`)).body.zones; assert.deepEqual(seen[0].area, { x: 40, y: 100, w: 30, rot: 10 }); assert.equal(seen[0].photo, photo); assert.equal(seen[1].photo, undefined, 'une photo étrangère au produit est ignorée'); assert.equal(seen[1].area, undefined);
+  const seen = (await api('GET', `/products/${p.slug}`)).body.zones; assert.deepEqual(seen[0].area, { x: 40, y: 100, w: 30, rot: 10 }); assert.equal(seen[0].photo, photo); assert.equal(seen[1].photo, undefined, 'une photo étrangère au produit est ignorée');
+  const t = (await api('GET', '/types')).body.find((x) => x.art === 'tee'); assert.ok(t.n >= 1); assert.equal((await api('GET', '/products?customizable=1&art=tee')).body.total, t.n);
   await api('PUT', `/admin/products/${tee._id}`, { ...body, photos: [] }, admin); assert.equal((await api('GET', `/products/${p.slug}`)).body.zones[0].area, undefined);
 });
 test('présentation et carte', async () => {

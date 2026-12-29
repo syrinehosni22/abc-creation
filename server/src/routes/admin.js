@@ -124,8 +124,8 @@ const EXAMPLES = seedProducts.map((p) => p.reference), isExample = (p) => !p.sup
 admin.get('/products', async (req, res) => res.json((await Product.find(req.query.q ? { $or: [{ name: rx(req.query.q) }, { reference: rx(req.query.q) }] } : {}).populate('category', 'name').sort('name').lean()).map((p) => ({ ...p, example: isExample(p) }))));
 admin.get('/products/:id', async (req, res) => res.json(await Product.findById(id(req.params.id)).lean() || fail(404, 'Produit introuvable.')));
 const list = (v) => (Array.isArray(v) ? v : []);
-/** Photo et cadre choisis pour une zone d'impression ; rien si la photo n'est plus celle du produit. */
-const place = (z, photos) => { if (!z.photo || !list(photos).includes(z.photo)) return {}; const at = (v, lo, hi) => Math.min(hi, Math.max(lo, num(v))), a = z.area; return { photo: str(z.photo), ...(num(a?.w) > 0 && { area: { x: at(a.x, 0, 100), y: at(a.y, 0, 100), w: at(a.w, 1, 100), rot: at(a.rot, -180, 180) } }) }; };
+/** Photo et cadre choisis pour une zone d'impression. Le cadre est en % de l'article affiché seul ; sans photo du produit, il ne sert plus. */
+const place = (z, photos) => { if (!list(photos).length) return {}; const at = (v, lo, hi) => Math.min(hi, Math.max(lo, num(v))), a = z.area; return { ...(z.photo && list(photos).includes(z.photo) && { photo: str(z.photo) }), ...(num(a?.w) > 0 && { area: { x: at(a.x, 0, 100), y: at(a.y, 0, 100), w: at(a.w, 1, 100), rot: at(a.rot, -180, 180) } }) }; };
 function productBody(b) {
   const p = {
     name: str(b.name, 120), slug: slugify(b.slug || b.name), reference: str(b.reference, 40), description: str(b.description, 4000), material: str(b.material, 80), leadTime: str(b.leadTime, 80), category: b.category ? id(b.category?._id || b.category) : null,

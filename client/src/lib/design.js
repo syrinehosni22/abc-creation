@@ -42,8 +42,8 @@ const pics = {};
 export async function loadPics(els) { await Promise.all(els.filter((e) => e.src && !pics[e.src]).map(async (e) => { try { pics[e.src] = await loadImage(asset(e.src)); } catch { /* image supprimée du serveur */ } })); return { ...pics }; }
 
 /** Image du produit avec le visuel, pour le panier, la commande et l'atelier. */
-export async function snapshot(product, hex, zone, els, photo, size = 520) {
-  await loadFonts(els); const images = await loadPics(els), sc = await sceneOf(product, zone, hex, photo), a = sc.a, s = size / 400;
+export async function snapshot(product, hex, zone, els, size = 520) {
+  await loadFonts(els); const images = await loadPics(els), sc = await sceneOf(product, zone, hex), a = sc.a, s = size / 400;
   const stage = new Konva.Stage({ container: document.createElement('div'), width: size, height: size }), layer = new Konva.Layer(); stage.add(layer);
   layer.add(new Konva.Rect({ width: size, height: size, fill: '#fff' })); layer.add(new Konva.Image({ image: sc.img, x: sc.box.x * s, y: sc.box.y * s, width: sc.box.w * s, height: sc.box.h * s }));
   const g = new Konva.Group({ x: a.cx * s, y: a.cy * s, rotation: a.rot, offsetX: a.w * s / 2, offsetY: a.h * s / 2, clipX: 0, clipY: 0, clipWidth: a.w * s, clipHeight: a.h * s });
