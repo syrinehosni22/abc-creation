@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, dt, query } from '../lib/api.js';
 import { useLoad, useShop } from '../lib/store.jsx';
-import { priceLine } from '../lib/domain.js';
+import { priceLine, productSeo } from '../lib/domain.js';
+import { useSeo } from '../lib/seo.js';
 import { asset } from '../lib/api.js';
 import { artUrl } from '../lib/art.js';
 import { Empty, Failed, Flags, Icon, Loading, Pager, Picture, Price, ProductCard, Qty } from '../components/ui.jsx';
@@ -12,11 +13,17 @@ function Tree({ all, parent = null, open, current, pick, level = 0 }) {
   const branch = []; for (let c = open; c; c = all.find((x) => x._id === c.parent)) branch.push(c._id);
   return all.filter((c) => (c.parent || null) === parent && c.count > 0).map((c) => <li key={c.slug}><button style={{ paddingLeft: level * 16 }} aria-pressed={current === c.slug} onClick={() => pick(c.slug)}>{c.name}<small>{c.count}</small></button>{branch.includes(c._id) && <ul><Tree all={all} parent={c._id} open={open} current={current} pick={pick} level={level + 1} /></ul>}</li>);
 }
+/** Techniques d'impression proposées comme catégories des articles personnalisés, UV et DTF en premier. */
+function Prints({ now, counts = {}, pick }) {
+  const { settings } = useShop(), rank = (t) => ['uv', 'dtf'].indexOf(t.key) + 1 || 9, list = (settings?.techniques || []).filter((t) => counts[t.key] || ['uv', 'dtf'].includes(t.key)).sort((a, b) => rank(a) - rank(b));
+  return <div className="prints"><button aria-pressed={!now} onClick={() => pick('')}><b>Tout</b><small>Toutes les techniques</small></button>{list.map((t) => <button key={t.key} aria-pressed={now === t.key} onClick={() => pick(t.key)}><b>{t.key === 'dtf' && t.label === 'DTF' ? 'Impression DTF' : t.label}</b><small>{counts[t.key] || 0} article{counts[t.key] > 1 ? 's' : ''}</small></button>)}</div>;
+}
 export function Catalogue() {
   const [params, setParams] = useSearchParams(), f = Object.fromEntries(params), { categories, settings } = useShop(), [open, setOpen] = useState(false);
   const { data, error, loading, reload } = useLoad(() => api.get(`/products${query(f)}`), [params.toString()]), facets = useLoad(() => api.get('/facets'), []);
   const set = (patch) => { const n = { ...f, page: '', ...patch }; Object.keys(n).forEach((k) => !n[k] && delete n[k]); setParams(n); };
-  const cat = categories.find((c) => c.slug === f.cat), title = f.q ? `Résultats pour « ${f.q} »` : cat ? cat.name : f.promo ? 'Promotions' : f.new ? 'Nouveautés' : f.customizable ? 'Articles à personnaliser' : 'Tous les produits';
+  const tech = f.tech && settings?.techniques.find((t) => t.key === f.tech), cat = categories.find((c) => c.slug === f.cat), subs = cat ? categories.filter((c) => c.parent === cat._id && c.count) : [], title = f.q ? `Résultats pour « ${f.q} »` : cat ? cat.name : f.promo ? 'Promotions' : f.new ? 'Nouveautés' : f.customizable ? tech?.label || 'Articles à personnaliser' : 'Tous les produits';
+  useSeo(`${title}, prix en Tunisie | ABC Creation`, tech?.description);
   const active = Object.keys(f).filter((k) => !['page', 'sort'].includes(k));
   return <div className="wrap shop"><nav className="crumbs"><Link to="/">Accueil</Link> / {title}</nav>
     <aside className={open ? 'open' : ''}><button className="btn ghost filter-btn" aria-expanded={open} onClick={() => setOpen(!open)}>Filtres{active.length ? ` (${active.length})` : ''}</button><div className="filters">
@@ -28,7 +35,7 @@ export function Catalogue() {
       {[['stock', 'En stock'], ['promo', 'En promotion'], ['customizable', 'Personnalisable']].map(([k, l]) => <label className="check" key={k}><input type="checkbox" checked={!!f[k]} onChange={(e) => set({ [k]: e.target.checked ? '1' : '' })} />{l}</label>)}
       {active.length > 0 && <button className="link" onClick={() => setParams({})}>Effacer les filtres</button>}
     </div></aside>
-    <section aria-busy={loading}><div className="title"><h1>{title}</h1><label className="sort">Trier par <select value={f.sort || ''} onChange={(e) => set({ sort: e.target.value })}><option value="">Sélection</option><option value="sold">Meilleures ventes</option><option value="price">Prix croissant</option><option value="-price">Prix décroissant</option><option value="name">Nom</option></select></label></div>
+    <section aria-busy={loading}>{cat?.image && <div className="cat-hero"><img src={asset(cat.image)} alt="" /></div>}{f.customizable && !f.q && <Prints now={f.tech} counts={facets.data?.techniques} pick={(k) => set({ tech: k })} />}{subs.length > 0 && <div className="subs">{subs.map((c) => <Link key={c.slug} to={`/boutique?cat=${c.slug}`}>{(c.image || c.photos?.[0]) && <img src={asset(c.image || c.photos[0])} alt="" />}<span>{c.name}<small>{c.count} article{c.count > 1 ? 's' : ''}</small></span></Link>)}</div>}<div className="title"><h1>{title}</h1><label className="sort">Trier par <select value={f.sort || ''} onChange={(e) => set({ sort: e.target.value })}><option value="">Sélection</option><option value="sold">Meilleures ventes</option><option value="price">Prix croissant</option><option value="-price">Prix décroissant</option><option value="name">Nom</option></select></label></div>
       {error ? <Failed error={error} retry={reload} /> : !data ? <Loading what="Chargement des produits" /> : data.items.length ? <><p className="muted">{data.total} produit{data.total > 1 ? 's' : ''}</p><div className="grid three">{data.items.map((p) => <ProductCard key={p.slug} p={p} />)}</div><Pager page={data.page} pages={data.pages} go={(p) => { setParams({ ...f, page: p }); window.scrollTo(0, 0); }} /></> : <Empty>Aucun produit ne correspond. Retirez un filtre ou essayez un autre mot.</Empty>}</section>
   </div>;
 }
@@ -38,6 +45,7 @@ export function ProductPage() {
   return p?.slug === slug ? <Detail key={slug} p={p} /> : <div className="wrap"><Loading /></div>;
 }
 function Detail({ p }) {
+  const shop = useShop().settings, seo = productSeo(p, shop?.techniques, shop?.shopName); useSeo(seo.title, seo.description);
   const { settings, addLine, toast, fav, toggleFav } = useShop(), nav = useNavigate();
   const colors = [...new Map(p.variants.map((v) => [v.color, v.hex])).entries()];
   const [color, setColor] = useState(colors[0][0]), [option, setOption] = useState(p.options[0]?.label || ''), variants = p.variants.filter((v) => v.color === color), one = variants.length === 1;

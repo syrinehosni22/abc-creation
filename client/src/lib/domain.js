@@ -85,6 +85,10 @@ export function promoError(promo, subtotal, now = Date.now()) {
   return null;
 }
 
+/** Avance minimale sur un article personnalisé, en %. Un réglage plus bas est ignoré. */
+export const MIN_DEPOSIT = 50;
+export const depositPct = (own, settings) => Math.min(100, Math.max(MIN_DEPOSIT, Number(own ?? settings.depositRate) || 0));
+
 /** Totaux du panier. `lines` : [{ total, customized, depositRate? }]. Prix TTC. */
 export function priceCart(lines, { promo, shipping = 'home', settings }) {
   const subtotal = round(lines.reduce((s, l) => s + l.total, 0));
@@ -98,7 +102,7 @@ export function priceCart(lines, { promo, shipping = 'home', settings }) {
   const total = round(goods + shippingCost);
   const share = subtotal ? goods / subtotal : 0;
   const deposit = round(lines.filter((l) => l.customized)
-    .reduce((s, l) => s + (l.total * share * (l.depositRate ?? settings.depositRate)) / 100, 0));
+    .reduce((s, l) => s + (l.total * share * depositPct(l.depositRate, settings)) / 100, 0));
   const ht = round(total / (1 + settings.vatRate / 100));
   return {
     subtotal, promoDiscount, shipping: shippingCost, total, ht, vat: round(total - ht), deposit,
@@ -123,6 +127,20 @@ export function preparationBlock(o) {
   if (o.fromQuote && o.proof?.status !== 'approved') return 'Le bon à tirer doit être accepté par le client.';
   if (!o.fromQuote && !o.visualChecked && o.proof?.status !== 'approved') return 'Le visuel n’a pas encore été contrôlé.';
   return null;
+}
+
+/** Avance d'un article personnalisé encore à recevoir ; 0 si la commande n'en demande pas. */
+export const depositLeft = (o) => (o.totals.customized && !['cancelled', 'returned'].includes(o.status) ? round(Math.max(0, o.totals.deposit - paidOf(o))) : 0);
+
+const cutText = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length <= n ? t : `${t.slice(0, n - 1).replace(/\s+\S*$/, '')}…`; };
+/** Titre et description pour Google : ceux saisis dans l'administration, sinon calculés depuis la fiche. */
+export function productSeo(p, techniques = [], shop = 'ABC Creation') {
+  const price = currentPrice(p), marks = (p.techniques || []).map((k) => techniques.find((t) => t.key === k)?.label).filter(Boolean).join(', ');
+  const facts = [!p.quoteOnly && price > 0 ? `Prix : ${String(price).replace('.', ',')} DT.` : 'Prix sur devis.', p.customizable ? `Personnalisable${marks ? ` (${marks})` : ''}.` : '', 'Livraison en Tunisie.'].filter(Boolean).join(' ');
+  const about = cutText(p.description && !p.description.toLowerCase().startsWith(p.name.toLowerCase()) ? `${p.name} : ${p.description}` : p.description || p.name, Math.max(40, 158 - facts.length)).replace(/[.:;,\s]+$/, '');
+  // la fin la plus complète qui tient dans les 65 caractères montrés par Google
+  const ends = [`${p.customizable ? ' à personnaliser' : ''}, prix en Tunisie | ${shop}`, `, prix en Tunisie | ${shop}`, ` | ${shop} Tunisie`, ` | ${shop}`], end = ends.find((e) => p.name.length + e.length <= 65) || ends[3];
+  return { title: p.seoTitle || cutText(p.name, 65 - end.length) + end, description: p.seoDescription || `${about}. ${facts}`.replace('…. ', '… ') };
 }
 
 const dayKey = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };

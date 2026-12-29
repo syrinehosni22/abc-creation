@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { Banner, Category, Clipart, ExportLog, Message, Order, Product, Promo, Quote, Settings, StockMovement, User, getSettings } from '../models/index.js';
-import { balanceOf, computeStats, paidOf, paymentStatus, preparationBlock, priceCart, round, NEXT } from '../domain.js';
+import { Banner, Category, Clipart, ExportLog, Message, Notification, Order, Product, Promo, Quote, Settings, StockMovement, User, getSettings } from '../models/index.js';
+import { MIN_DEPOSIT, balanceOf, computeStats, depositLeft, paidOf, paymentStatus, preparationBlock, priceCart, round, NEXT } from '../domain.js';
 import { identify, publicUser, role } from '../services/auth.js';
 import { fail, id, isEmail, num, range, rx, slugify, str } from '../services/util.js';
 import { adjust } from '../services/stock.js';
@@ -12,6 +12,7 @@ import { exportData, findOrders } from '../services/exports.js';
 import { renderPdf } from '../services/pdf.js';
 import { saveImage, upload, UPLOADS } from './shop.js';
 import { BANNER_MAX, refreshBanner, shrinkBanner } from '../services/banner.js';
+import { mapQuery } from '../services/map.js';
 import { products as seedProducts } from '../seed-data.js';
 
 export const admin = Router();
@@ -35,7 +36,7 @@ async function stats(q) {
 admin.get('/stats', async (req, res) => res.json(await stats(req.query)));
 
 /* ---------- Commandes ---------- */
-const view = (o) => { const x = o.toObject ? o.toObject({ flattenMaps: true }) : o; return { ...x, paid: paidOf(x), balance: balanceOf(x), paymentStatus: paymentStatus(x), next: NEXT[x.status], block: preparationBlock(x) }; };
+const view = (o) => { const x = o.toObject ? o.toObject({ flattenMaps: true }) : o; return { ...x, paid: paidOf(x), balance: balanceOf(x), paymentStatus: paymentStatus(x), next: NEXT[x.status], block: preparationBlock(x), depositLeft: depositLeft(x) }; };
 admin.get('/orders', async (req, res) => {
   const list = await findOrders(req.query, '-items.zones -items.previews -history'), page = Math.max(1, num(req.query.page, 1)), size = 20;
   res.json({ items: list.slice((page - 1) * size, page * size).map(view), total: list.length, page, pages: Math.max(1, Math.ceil(list.length / size)) });
@@ -43,7 +44,39 @@ admin.get('/orders', async (req, res) => {
 admin.get('/orders.pdf', async (req, res) => { const list = (await findOrders(req.query)).slice(0, 200); if (!list.length) fail(404, 'Aucune commande pour ces filtres.'); renderPdf(res, 'invoice', list, await getSettings()); });
 const order = async (req) => await Order.findById(id(req.params.id)) || fail(404, 'Commande introuvable.');
 admin.get('/orders/:id', async (req, res) => res.json(view(await order(req))));
-admin.post('/orders/:id/status', async (req, res) => res.json(view(await setStatus(await order(req), str(req.body.status), who(req), str(req.body.note, 500)))));
+admin.post('/orders/:id/status', async (req, res) => {
+  let o = await setStatus(await order(req), str(req.body.status), who(req), str(req.body.note, 500));
+  // livrée et réglée au livreur : le solde est encaissé dans la même action
+  if (o.status === 'delivered' && req.body.collect === true && balanceOf(o) > 0) o = await recordPayment(o._id, { amount: balanceOf(o), method: 'Livraison', kind: paidOf(o) > 0 ? 'balance' : 'full', reference: `LIV-${o.number}`, author: who(req) });
+  res.json(view(o));
+});
+/** Avance reçue en espèces : l'enregistrer valide la commande. La référence empêche un double encaissement. */
+admin.post('/orders/:id/cash-deposit', async (req, res) => {
+  const o = await order(req), left = depositLeft(o); if (!left) fail(409, 'Aucune avance n’est attendue pour cette commande.');
+  const amount = req.body.amount == null || req.body.amount === '' ? left : round(num(req.body.amount));
+  if (amount < left) fail(400, `L’avance obligatoire est de ${left} DT.`); if (amount > balanceOf(o)) fail(400, 'Le montant dépasse le solde restant.');
+  res.json(view(await recordPayment(o._id, { amount, method: 'Espèces', kind: amount >= o.totals.total ? 'full' : 'deposit', reference: `ESP-${o.number}-${o.payments.length + 1}`, author: who(req) })));
+});
+admin.put('/orders/:id/delivery', async (req, res) => {
+  const o = await order(req), b = req.body, plannedAt = b.plannedAt ? new Date(str(b.plannedAt, 10)) : null;
+  if (['cancelled', 'returned'].includes(o.status)) fail(409, 'Cette commande est close.'); if (plannedAt && isNaN(plannedAt)) fail(400, 'Date de livraison invalide.');
+  o.delivery = { carrier: str(b.carrier, 80), tracking: str(b.tracking, 80), plannedAt, note: str(b.note, 500) }; await o.save(); res.json(view(o));
+});
+/** Espace livraisons : nombre de commandes par statut et liste du statut choisi, la plus ancienne d'abord. */
+admin.get('/deliveries', async (req, res) => {
+  const status = str(req.query.status), f = NEXT[status] ? { status } : {}; if (req.query.q) f.$or = ['number', 'customer.lastName', 'customer.firstName', 'customer.phone', 'shippingAddress.city', 'shippingAddress.region', 'delivery.tracking'].map((k) => ({ [k]: rx(req.query.q) }));
+  const closed = ['delivered', 'cancelled', 'returned'].includes(status);
+  const [counts, items, carriers] = await Promise.all([Order.aggregate([{ $group: { _id: '$status', n: { $sum: 1 } } }]), Order.find(f).select('-items.zones -items.previews').sort(closed || !status ? '-updatedAt' : 'createdAt').limit(200), Order.distinct('delivery.carrier')]);
+  res.json({ counts: Object.fromEntries(counts.map((c) => [c._id, c.n])), items: items.map(view), carriers: carriers.filter(Boolean).sort() });
+});
+
+/* ---------- Notifications ---------- */
+admin.get('/notifications', async (req, res) => {
+  const me = req.user._id, [items, counts] = await Promise.all([Notification.find().sort('-createdAt').limit(30).lean(), Notification.aggregate([{ $match: { readBy: { $ne: me } } }, { $group: { _id: '$kind', n: { $sum: 1 } } }])]);
+  const by = Object.fromEntries(counts.map((c) => [c._id, c.n]));
+  res.json({ unread: counts.reduce((s, c) => s + c.n, 0), by, items: items.map(({ readBy, ...n }) => ({ ...n, read: readBy.some((x) => String(x) === String(me)) })) });
+});
+admin.post('/notifications/read', async (req, res) => { await Notification.updateMany({ readBy: { $ne: req.user._id }, ...(req.body.link && { link: str(req.body.link, 200) }) }, { $addToSet: { readBy: req.user._id } }); res.json({ ok: true }); });
 admin.post('/orders/:id/payments', async (req, res) => {
   const o = await order(req), b = req.body, amount = round(num(b.amount)), refund = b.kind === 'refund';
   if (!(amount > 0)) fail(400, 'Indiquez un montant positif.');
@@ -97,7 +130,7 @@ function productBody(b) {
     art: str(b.art, 30), photos: list(b.photos).map((x) => str(x)).filter((x) => /^\/uploads\/[\w.-]+$/.test(x)), price: num(b.price, -1), promoPrice: b.promoPrice ? num(b.promoPrice) : null, promoEnds: b.promoEnds ? new Date(b.promoEnds) : null, cost: Math.max(0, num(b.cost)),
     tiers: list(b.tiers).map((t) => ({ qty: num(t.qty), discountPct: Math.min(90, num(t.discountPct)) })).filter((t) => t.qty > 1 && t.discountPct > 0), optionName: str(b.optionName, 40), options: list(b.options).map((o) => ({ label: str(o.label, 60), extra: num(o.extra) })).filter((o) => o.label),
     quoteOnly: !!b.quoteOnly, maxDirectQty: Math.max(1, num(b.maxDirectQty, 100)), customizable: !!b.customizable, zones: list(b.zones).map((z) => ({ key: slugify(z.key || z.label), label: str(z.label, 40), widthCm: num(z.widthCm), heightCm: num(z.heightCm) })).filter((z) => z.key && z.widthCm > 0 && z.heightCm > 0),
-    techniques: list(b.techniques).map((t) => str(t, 40)), depositRate: b.depositRate === '' || b.depositRate == null ? null : Math.min(100, Math.max(1, num(b.depositRate))), allowBackorder: !!b.allowBackorder, active: !!b.active, featured: !!b.featured, isNew: !!b.isNew,
+    techniques: list(b.techniques).map((t) => str(t, 40)), depositRate: b.depositRate === '' || b.depositRate == null ? null : Math.min(100, Math.max(MIN_DEPOSIT, num(b.depositRate))), allowBackorder: !!b.allowBackorder, active: !!b.active, featured: !!b.featured, isNew: !!b.isNew, seoTitle: str(b.seoTitle, 120), seoDescription: str(b.seoDescription, 320),
   };
   if (!p.name || !p.reference || p.price < 0) fail(400, 'Le nom, la référence et le prix sont obligatoires.');
   if (p.active && !p.price && !p.quoteOnly) fail(400, 'Indiquez un prix, ou « Uniquement sur devis », avant de mettre ce produit en ligne.');
@@ -135,6 +168,12 @@ admin.delete('/products/examples', only, async (_q, res) => {
   const ids = (await Product.find({ supplier: { $exists: false }, reference: { $in: EXAMPLES } }).lean()).filter(isExample).map((p) => p._id);
   const r = await Product.deleteMany({ _id: { $in: ids } }); await StockMovement.deleteMany({ product: { $in: ids } }); res.json({ deleted: r.deletedCount });
 });
+/** Supprime les articles sans prix. Ceux d'une commande ou d'un devis en cours sont gardés. */
+admin.delete('/products/unpriced', only, async (_q, res) => {
+  const [a, b] = await Promise.all([Order.distinct('items.product', { status: { $nin: ['delivered', 'cancelled', 'returned'] } }), Quote.distinct('items.product', { status: { $in: ['received', 'pricing', 'sent'] } })]);
+  const none = { price: { $not: { $gt: 0 } } }, ids = await Product.find({ ...none, _id: { $nin: [...a, ...b] } }).distinct('_id');
+  const r = await Product.deleteMany({ _id: { $in: ids } }); await StockMovement.deleteMany({ product: { $in: ids } }); res.json({ deleted: r.deletedCount, kept: await Product.countDocuments(none) });
+});
 /** Met en ligne d'un coup les articles fournisseur masqués qui ont reçu leur prix. */
 admin.post('/products/publish-ready', only, async (_q, res) => { const r = await Product.updateMany({ active: false, supplier: { $exists: true }, price: { $gt: 0 } }, { active: true }); res.json({ published: r.modifiedCount }); });
 /** Affiche dans la boutique, « Sur devis », les articles fournisseur masqués qui n'ont pas de prix. */
@@ -162,14 +201,25 @@ admin.get('/movements', async (req, res) => res.json(await StockMovement.find({ 
 admin.get('/settings', async (_q, res) => res.json(await getSettings()));
 admin.put('/settings', only, async (req, res) => {
   const b = req.body, set = {};
-  for (const k of ['shopName', 'phone', 'whatsapp', 'email', 'address', 'taxId', 'hours', 'facebook', 'instagram']) set[k] = str(b[k]);
+  for (const k of ['shopName', 'phone', 'whatsapp', 'email', 'address', 'taxId', 'hours', 'facebook', 'instagram', 'notifyEmail']) set[k] = str(b[k]);
   for (const k of ['facebook', 'instagram']) if (set[k] && !/^https?:\/\//i.test(set[k])) set[k] = `https://${set[k]}`; // « www.facebook.com/abc » devient un vrai lien
   for (const k of ['shippingFee', 'freeShippingFrom', 'vatRate', 'unpaidHours']) set[k] = Math.max(0, num(b[k]));
-  set.depositRate = num(b.depositRate); if (!(set.depositRate >= 1 && set.depositRate <= 100)) fail(400, 'Le taux d’avance doit être compris entre 1 et 100 %.');
+  set.depositRate = num(b.depositRate); if (!(set.depositRate >= MIN_DEPOSIT && set.depositRate <= 100)) fail(400, `Le taux d’avance doit être compris entre ${MIN_DEPOSIT} et 100 %.`);
+  if (set.notifyEmail && !isEmail(set.notifyEmail)) fail(400, 'L’e-mail des alertes n’est pas valide.');
+  // Google donne une balise entière ou seulement son code : les deux conviennent
+  set.googleVerification = (/content=["']([\w-]+)/.exec(b.googleVerification || '')?.[1] || str(b.googleVerification, 120)).replace(/[^\w-]/g, '');
   set.quoteValidityDays = Math.max(1, num(b.quoteValidityDays, 15)); set.terms = str(b.terms, 20000);
   set.faq = list(b.faq).map((f) => ({ q: str(f.q), a: str(f.a, 2000) })).filter((f) => f.q && f.a);
   set.techniques = list(b.techniques).map((t) => ({ key: slugify(t.key || t.label), label: str(t.label, 60), description: str(t.description, 400), ratePerCm2: Math.max(0, num(t.ratePerCm2)), minimum: Math.max(0, num(t.minimum)) })).filter((t) => t.key);
   res.json(await Settings.findByIdAndUpdate('main', set, { returnDocument: 'after', upsert: true }));
+});
+/* Pages réglables : qui sommes-nous, localisation */
+admin.put('/pages', only, async (req, res) => {
+  const a = req.body.about || {}, l = req.body.location || {}, link = str(l.link, 1000); if (link && !/^https:\/\/\S+$/.test(link)) fail(400, 'Le lien Google Maps doit commencer par https://');
+  if (a.image && !/^\/uploads\/[\w.-]+$/.test(a.image)) fail(400, 'Image invalide.');
+  const old = (await getSettings()).about.image, image = a.image && a.image !== old ? await shrinkBanner(UPLOADS, a.image).catch(() => fail(400, 'Cette image ne peut pas être lue. Essayez en JPG ou PNG.')) : a.image || '';
+  await Settings.updateOne({ _id: 'main' }, { about: { show: a.show !== false, title: str(a.title, 120) || 'Qui sommes-nous ?', text: str(a.text, 6000), image, points: list(a.points).map((p) => str(p, 120)).filter(Boolean).slice(0, 8) }, location: { show: l.show !== false, title: str(l.title, 120) || 'Nous trouver', link, query: await mapQuery(link), note: str(l.note, 600) } }, { upsert: true });
+  res.json(await getSettings());
 });
 admin.get('/customers', async (req, res) => {
   const users = await User.find({ role: 'client', ...(req.query.q && { $or: ['firstName', 'lastName', 'email', 'company'].map((k) => ({ [k]: rx(req.query.q) })) }) }).sort('-createdAt').limit(500).lean();
@@ -192,13 +242,19 @@ const crud = (path, Model, body) => {
 crud('/promos', Promo, (b) => { const p = { code: str(b.code, 40).toUpperCase(), type: b.type === 'fixed' ? 'fixed' : 'percent', value: num(b.value), minimum: Math.max(0, num(b.minimum)), ends: b.ends ? new Date(`${str(b.ends, 10)}T23:59:59`) : null, active: !!b.active }; if (!p.code || !(p.value > 0) || (p.type === 'percent' && p.value > 100)) fail(400, 'Indiquez un code et une valeur valides.'); return p; });
 // icône de la barre de l'accueil ; vide : choisie d'après le nom
 admin.put('/categories/:id/icon', only, async (req, res) => {
-  const b = req.body, set = { icon: /^[a-z]\w{0,19}$/.test(b.icon || '') ? b.icon : '', iconColor: /^#[\da-f]{6}$/i.test(b.iconColor || '') ? b.iconColor : '', iconHidden: !!b.iconHidden };
+  const b = req.body, set = { icon: /^[a-z]\w{0,19}$/.test(b.icon || '') ? b.icon : '', iconColor: /^#[\da-f]{6}$/i.test(b.iconColor || '') ? b.iconColor : '', iconHidden: !!b.iconHidden, spotlight: !!b.spotlight };
   res.json(await Category.findByIdAndUpdate(id(req.params.id), set, { returnDocument: 'after' }) || fail(404, 'Élément introuvable.'));
 });
 // image de la carte de la catégorie sur l'accueil ; vide : une mosaïque de ses produits
 admin.put('/categories/:id/image', only, async (req, res) => {
   const image = req.body.image ? await shrinkBanner(UPLOADS, req.body.image).catch((e) => { console.error(e.message); fail(400, 'Cette image ne peut pas être lue. Essayez en JPG ou PNG.'); }) : '';
   res.json(await Category.findByIdAndUpdate(id(req.params.id), { image }, { returnDocument: 'after' }) || fail(404, 'Élément introuvable.'));
+});
+// renommer une catégorie garde son adresse : les liens déjà connus de Google restent valables
+admin.put('/categories/:id', only, async (req, res) => {
+  const me = id(req.params.id), b = req.body, name = str(b.name, 80), parent = b.parent ? id(b.parent) : null; if (!name) fail(400, 'Indiquez un nom.');
+  const all = await Category.find().select('parent').lean(); for (let k = parent && String(parent); k; k = String(all.find((c) => String(c._id) === k)?.parent || '')) if (k === String(me)) fail(400, 'Une catégorie ne peut pas être rangée dans elle-même.');
+  res.json(await Category.findByIdAndUpdate(me, { name, parent, order: num(b.order), ...(/^#[\da-f]{6}$/i.test(b.color || '') && { color: b.color }) }, { returnDocument: 'after' }) || fail(404, 'Élément introuvable.'));
 });
 crud('/categories', Category, (b) => { const name = str(b.name, 80); if (!name) fail(400, 'Indiquez un nom.'); return { name, slug: slugify(name), color: /^#[\da-f]{6}$/i.test(b.color) ? b.color : '#0b1f4b', art: str(b.art, 30), order: num(b.order), parent: b.parent ? id(b.parent) : null }; });
 /* Images de la bannière d'accueil */

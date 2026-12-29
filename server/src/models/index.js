@@ -17,7 +17,7 @@ export const User = model('User', new Schema({
 export const Category = model('Category', new Schema({
   name: { type: String, required: true }, slug: { type: String, required: true, unique: true },
   parent: ref('Category'), color: String, art: String, order: { type: Number, default: 0 },
-  icon: String, iconColor: String, iconHidden: Boolean, image: String,
+  icon: String, iconColor: String, iconHidden: Boolean, image: String, spotlight: Boolean,
 }, opts));
 
 const variant = new Schema({
@@ -42,6 +42,7 @@ const productSchema = new Schema({
   active: { type: Boolean, default: true, index: true }, featured: Boolean, isNew: Boolean, bannerAt: { type: Date, default: null }, // bannerAt : choisi pour la bannière, dans l'ordre des dates
  
   supplier: { type: String, index: true }, supplierId: String,
+  seoTitle: String, seoDescription: String, // texte affiché par Google ; vide : calculé depuis la fiche
   sold: { type: Number, default: 0 }, variants: [variant],
 }, { ...opts, suppressReservedKeysWarning: true });
 productSchema.index({ name: 'text', reference: 'text', description: 'text' });
@@ -71,7 +72,8 @@ const orderSchema = new Schema({
   status: { type: String, default: 'received', index: true },
   customer: contact, address, shippingAddress: address, shippingMode: { type: String, enum: ['home', 'pickup'], default: 'home' },
   items: [item], totals: { type: Schema.Types.Mixed, required: true }, promoCode: String, note: String,
-  payments: [payment], paymentPlan: { type: String, enum: ['full', 'deposit', 'delivery'] },
+  payments: [payment], paymentPlan: { type: String, enum: ['full', 'deposit', 'cash', 'delivery'] }, // cash : avance en espèces, validée par l'équipe
+  delivery: { carrier: String, tracking: String, plannedAt: Date, note: String },
   gateway: { id: String, amount: Number, kind: String, at: Date },
   visualChecked: { type: Boolean, default: false },
   proof: { status: { type: String, enum: ['none', 'sent', 'approved', 'changes'], default: 'none' }, message: String, comment: String, version: { type: Number, default: 0 }, date: Date },
@@ -105,15 +107,19 @@ export const Promo = model('Promo', new Schema({
 }, opts));
 export const Message = model('Message', new Schema({ name: String, email: String, phone: String, subject: String, text: String, read: { type: Boolean, default: false } }, opts));
 export const Subscriber = model('Subscriber', new Schema({ email: { type: String, unique: true, lowercase: true, trim: true } }, opts));
+/** Alerte pour l'équipe : nouvelle commande, demande de devis, message… `readBy` : comptes qui l'ont lue. */
+export const Notification = model('Notification', new Schema({ kind: { type: String, index: true }, title: String, text: String, link: String, readBy: [Schema.Types.ObjectId], createdAt: { type: Date, default: Date.now, expires: 90 * 86400 } }));
 export const ExportLog = model('ExportLog', new Schema({ user: String, type: { type: String }, format: String, filters: Schema.Types.Mixed, rows: Number }, opts));
 export const Counter = model('Counter', new Schema({ _id: String, seq: { type: Number, default: 0 } }));
 
 export const Settings = model('Settings', new Schema({
   _id: { type: String, default: 'main' },
   shopName: { type: String, default: 'ABC Creation' }, phone: String, whatsapp: String, email: String, address: String, taxId: String, hours: String,
-  facebook: String, instagram: String,
+  facebook: String, instagram: String, notifyEmail: String, googleVerification: String,
+  about: { show: Boolean, title: String, text: String, image: String, points: { type: [String], default: undefined } },
+  location: { show: Boolean, title: String, link: String, query: String, note: String },
   shippingFee: { type: Number, default: 8 }, freeShippingFrom: { type: Number, default: 200 },
-  depositRate: { type: Number, default: 50, min: 1, max: 100 }, vatRate: { type: Number, default: 19 },
+  depositRate: { type: Number, default: 50, min: 50, max: 100 }, vatRate: { type: Number, default: 19 },
   quoteValidityDays: { type: Number, default: 15 }, unpaidHours: { type: Number, default: 48 },
   terms: { type: String, default: '' }, faq: [{ _id: false, q: String, a: String }],
   techniques: { type: [{ _id: false, key: String, label: String, description: String, ratePerCm2: Number, minimum: Number }], default: [] },
@@ -124,6 +130,10 @@ export async function nextNumber(prefix) {
   const c = await Counter.findOneAndUpdate({ _id: `${prefix}-${year}` }, { $inc: { seq: 1 } }, { returnDocument: 'after', upsert: true });
   return `${prefix}-${year}-${String(c.seq).padStart(5, '0')}`;
 }
+const ABOUT = { show: true, title: 'Qui sommes-nous ?', image: '', points: ['Impression UV et DTF', 'À l’unité ou en quantité', 'Livraison en Tunisie'],
+  text: 'ABC Creation, Creative Print, personnalise vos textiles, mugs, sacs, carnets et objets.\n\nVous composez votre visuel en ligne, vous voyez le prix en direct, et nous nous occupons de l’impression. Particuliers et entreprises commandent à l’unité ou en quantité.' };
+const LOCATION = { show: true, title: 'Nous trouver', link: '', query: '', note: '' };
 export async function getSettings() {
-  return (await Settings.findById('main').lean()) || (await Settings.create({ _id: 'main' })).toObject();
+  const s = (await Settings.findById('main').lean()) || (await Settings.create({ _id: 'main' })).toObject();
+  return { ...s, about: { ...ABOUT, ...s.about }, location: { ...LOCATION, ...s.location } };
 }

@@ -7,20 +7,21 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { rateLimit } from 'express-rate-limit';
 import { Category, Clipart, Design, Message, Order, Product, Quote, Subscriber, getSettings, nextNumber } from '../models/index.js';
-import { balanceOf, paidOf, paymentStatus, priceCart, promoError, currentPrice } from '../domain.js';
+import { balanceOf, depositLeft, paidOf, paymentStatus, priceCart, promoError, currentPrice } from '../domain.js';
 import { identify } from '../services/auth.js';
 import { cleanZones, createOrder, dueNow, findPromo, recordPayment, resolveLines } from '../services/orders.js';
 import { addressOf, contactOf, fail, id, isEmail, num, requireContact, rx, slugify, str, token } from '../services/util.js';
 import { confirmClicToPay, confirmKonnect, startPayment } from '../services/payment.js';
 import { reserve } from '../services/stock.js';
 import { client, mail } from '../services/mail.js';
+import { notify } from '../services/notify.js';
 import { renderPdf } from '../services/pdf.js';
 import { config } from '../config.js';
 
 export const shop = Router();
 shop.use(identify);
 const slow = rateLimit({ windowMs: 10 * 60e3, limit: 150, standardHeaders: true, legacyHeaders: false, message: { error: 'Trop de demandes. Réessayez dans quelques minutes.' } });
-const PUBLIC_SETTINGS = ['shopName', 'phone', 'whatsapp', 'email', 'address', 'hours', 'facebook', 'instagram', 'shippingFee', 'freeShippingFrom', 'depositRate', 'vatRate', 'techniques', 'terms', 'faq'];
+const PUBLIC_SETTINGS = ['shopName', 'phone', 'whatsapp', 'email', 'address', 'hours', 'facebook', 'instagram', 'shippingFee', 'freeShippingFrom', 'depositRate', 'vatRate', 'techniques', 'terms', 'faq', 'about', 'location'];
 
 shop.get('/settings', async (_q, res) => { const s = await getSettings(); res.json(Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, s[k]]))); });
 async function categoryList() {
@@ -31,9 +32,10 @@ async function categoryList() {
   return cats.map((c) => ({ ...c, count: total(c), photos: shots(c) }));
 }
 shop.get('/categories', async (_q, res) => res.json(await categoryList()));
-// les grandes cartes de l'accueil : catégories avec une image choisie, puis les plus fournies (la VIP a sa propre section)
+// les grandes cartes de l'accueil : catégories cochées, puis celles qui ont une image, puis les plus fournies (la VIP a sa propre section)
 shop.get('/cards', async (_q, res) => {
-  const list = (await categoryList()).filter((c) => !c.parent && c.count && (c.image || (c.photos.length && !/\bvip\b/i.test(c.name)))).sort((a, b) => !!b.image - !!a.image || b.count - a.count).slice(0, 3), out = [];
+  const list = (await categoryList()).filter((c) => !c.parent && c.count && (c.image || c.spotlight || (c.photos.length && !/\bvip\b/i.test(c.name)))).sort((a, b) => !!b.spotlight - !!a.spotlight || !!b.image - !!a.image || b.count - a.count), out = [];
+  list.splice(list.filter((c) => c.image || c.spotlight).length >= 6 ? 6 : 3); // une ou deux rangées pleines
   for (const c of list) out.push({ slug: c.slug, name: c.name, count: c.count, image: c.image || null, cuts: c.image ? [] : await cardShots(UPLOADS, c.photos), photo: c.photos[0] || null });
   res.json(out);
 });
@@ -70,11 +72,12 @@ shop.get('/products', async (req, res) => {
   res.json({ items: r.items.map(publicProduct), total, page, pages: Math.max(1, Math.ceil(total / limit)) });
 });
 shop.get('/facets', async (_q, res) => {
-  const [colors, materials] = await Promise.all([
+  const [colors, materials, techniques] = await Promise.all([
     Product.aggregate([{ $match: { active: true } }, { $unwind: '$variants' }, { $group: { _id: '$variants.color', hex: { $first: '$variants.hex' } } }, { $sort: { _id: 1 } }]),
     Product.distinct('material', { active: true }),
+    Product.aggregate([{ $match: { active: true, customizable: true } }, { $unwind: '$techniques' }, { $group: { _id: '$techniques', n: { $sum: 1 } } }]),
   ]);
-  res.json({ colors: colors.map((c) => ({ color: c._id, hex: c.hex })), materials: materials.filter(Boolean).sort() });
+  res.json({ colors: colors.map((c) => ({ color: c._id, hex: c.hex })), materials: materials.filter(Boolean).sort(), techniques: Object.fromEntries(techniques.map((t) => [t._id, t.n])) });
 });
 shop.get('/products/:slug', async (req, res) => {
   const p = await Product.findOne({ slug: str(req.params.slug), active: true }).populate('category', 'name slug').lean() || fail(404, 'Ce produit n’existe pas ou n’est plus en vente.');
@@ -92,7 +95,7 @@ shop.post('/newsletter', slow, async (req, res) => {
 shop.post('/contact', slow, async (req, res) => {
   const b = req.body, m = { name: str(b.name, 120), email: str(b.email, 160), phone: str(b.phone, 40), subject: str(b.subject, 160), text: str(b.text, 4000) };
   if (!m.name || !isEmail(m.email) || !m.text) fail(400, 'Indiquez votre nom, votre e-mail et votre message.');
-  await Message.create(m); res.status(201).json({ ok: true });
+  await Message.create(m); await notify('message', `Message de ${m.name}`, m.subject || m.text.slice(0, 120), '/admin/messages'); res.status(201).json({ ok: true });
 });
 
 /* ---------- Images importées ---------- */
@@ -122,6 +125,7 @@ shop.post('/cart/price', async (req, res) => {
 });
 const publicOrder = (o) => {
   const { gateway, user, history, ...x } = o.toObject ? o.toObject({ flattenMaps: true }) : o;
+  if (x.delivery) delete x.delivery.note; // note interne
   return { ...x, history: history.map(({ status, date }) => ({ status, date })), paid: paidOf(x), balance: balanceOf(x), paymentStatus: paymentStatus(x), due: dueNow(x) };
 };
 shop.post('/orders', slow, async (req, res) => {
@@ -130,7 +134,7 @@ shop.post('/orders', slow, async (req, res) => {
   if (!address.street || !address.city || !address.region) fail(400, 'Indiquez votre adresse, votre ville et votre gouvernorat.');
   if (!b.acceptTerms) fail(400, 'Acceptez les conditions générales pour commander.');
   const order = await createOrder({ lines: b.lines, customer, address, shippingAddress: b.shippingAddress ? addressOf(b.shippingAddress) : address, shippingMode, promoCode: b.promoCode, note: str(b.note, 1000), plan: str(b.plan), user: req.user });
-  res.status(201).json({ token: order.token, number: order.number, needsPayment: order.paymentPlan !== 'delivery' });
+  res.status(201).json({ token: order.token, number: order.number, needsPayment: !['delivery', 'cash'].includes(order.paymentPlan) });
 });
 const orderBy = async (t) => await Order.findOne({ token: str(t) }) || fail(404, 'Commande introuvable.');
 shop.get('/orders/:token', async (req, res) => res.json(publicOrder(await orderBy(req.params.token))));
@@ -141,12 +145,18 @@ shop.post('/orders/:token/pay/simulate', async (req, res) => {
   const o = await orderBy(req.params.token), due = dueNow(o); if (!(due.amount > 0)) fail(409, 'Cette commande est déjà réglée.');
   res.json(publicOrder(await recordPayment(o._id, { ...due, method: 'Carte bancaire', reference: `TEST-${o.number}-${o.payments.length + 1}` })));
 });
+/** Le client choisit de verser l'avance en espèces ; l'équipe la valide ensuite dans l'administration. */
+shop.post('/orders/:token/cash', slow, async (req, res) => {
+  const o = await orderBy(req.params.token); if (o.status !== 'received' || !depositLeft(o)) fail(409, 'Aucune avance n’est attendue pour cette commande.');
+  if (o.paymentPlan !== 'cash') { o.paymentPlan = 'cash'; o.history.push({ status: o.status, author: 'Client', note: 'Avance en espèces choisie' }); await o.save(); await notify('order', `Commande ${o.number} : avance en espèces`, `${o.customer.firstName} ${o.customer.lastName} versera ${depositLeft(o)} DT en espèces. À valider à la réception.`, `/admin/commandes/${o._id}`); }
+  res.json(publicOrder(o));
+});
 shop.post('/orders/:token/proof', async (req, res) => {
   const o = await orderBy(req.params.token); if (o.proof?.status !== 'sent') fail(409, 'Aucun bon à tirer n’attend votre réponse.');
   const ok = req.body.approve === true, comment = str(req.body.comment, 1000); if (!ok && !comment) fail(400, 'Indiquez les corrections souhaitées.');
   o.proof.status = ok ? 'approved' : 'changes'; o.proof.comment = comment; o.proof.date = new Date();
   o.history.push({ status: o.status, author: 'Client', note: ok ? 'Bon à tirer accepté' : `Correction demandée : ${comment}` });
-  await o.save(); res.json(publicOrder(o));
+  await o.save(); await notify('order', `Commande ${o.number} : ${ok ? 'visuel accepté' : 'correction demandée'}`, comment || `${o.customer.firstName} ${o.customer.lastName} a accepté le bon à tirer.`, `/admin/commandes/${o._id}`); res.json(publicOrder(o));
 });
 shop.get('/payments/clictopay/return', async (req, res) => {
   const { order, paid } = await confirmClicToPay(str(req.query.orderId, 80));
@@ -169,6 +179,7 @@ shop.post('/quotes', slow, async (req, res) => {
   const desiredDate = b.desiredDate ? new Date(str(b.desiredDate, 10)) : undefined; if (desiredDate && isNaN(desiredDate)) fail(400, 'Date souhaitée invalide.');
   const q = await Quote.create({ number: await nextNumber('DEV'), token: token(), user: req.user?._id, customer, address: addressOf(b.address), items, logo, desiredDate, note: str(b.note, 2000) });
   await mail(customer.email, `Demande de devis ${q.number} reçue`, [`Bonjour ${customer.firstName},`, 'Nous avons bien reçu votre demande. Nous vous enverrons un devis chiffré.'], { label: 'Suivre ma demande', url: client(`/devis/${q.token}`) });
+  await notify('quote', `Nouvelle demande de devis ${q.number}`, `${customer.company || `${customer.firstName} ${customer.lastName}`} : ${items.map((i) => `${i.qty} x ${i.name}`).join(', ').slice(0, 200)}`, `/admin/devis/${q._id}`);
   res.status(201).json({ token: q.token, number: q.number });
 });
 const quoteBy = async (t) => {
@@ -181,7 +192,7 @@ shop.get('/quotes/:token', async (req, res) => res.json(publicQuote(await quoteB
 shop.get('/quotes/:token/pdf', async (req, res) => { const q = await quoteBy(req.params.token); if (!q.totals) fail(409, 'Ce devis n’est pas encore chiffré.'); renderPdf(res, 'quote', [q], await getSettings()); });
 shop.post('/quotes/:token/respond', slow, async (req, res) => {
   const q = await quoteBy(req.params.token), action = str(req.body.action), text = str(req.body.comment, 1000);
-  if (action === 'comment') { if (!text) fail(400, 'Écrivez votre commentaire.'); q.comments.push({ author: 'Client', text }); await q.save(); return res.json(publicQuote(q)); }
+  if (action === 'comment') { if (!text) fail(400, 'Écrivez votre commentaire.'); q.comments.push({ author: 'Client', text }); await q.save(); await notify('quote', `Devis ${q.number} : message du client`, text.slice(0, 200), `/admin/devis/${q._id}`); return res.json(publicQuote(q)); }
   if (!['accept', 'refuse'].includes(action)) fail(400, 'Réponse invalide.');
   const locked = await Quote.findOneAndUpdate({ _id: q._id, status: 'sent' }, { status: action === 'accept' ? 'accepted' : 'refused' }, { returnDocument: 'after' });
   if (!locked) fail(409, 'Ce devis n’attend pas de réponse.');
@@ -192,5 +203,5 @@ shop.post('/quotes/:token/respond', slow, async (req, res) => {
     const o = await Order.create({ number: await nextNumber('CMD'), token: token(), user: locked.user, fromQuote: locked._id, customer: locked.customer, address: locked.address, shippingAddress: locked.address, items, totals: locked.totals, paymentPlan: locked.totals.customized ? 'deposit' : 'full', note: locked.note, history: [{ status: 'received', author: 'Client', note: `Devis ${locked.number} accepté` }] });
     locked.order = o._id;
   } catch (e) { locked.status = 'sent'; await locked.save(); throw e; }
-  await locked.save(); await locked.populate('order', 'token number'); res.json(publicQuote(locked));
+  await locked.save(); await locked.populate('order', 'token number'); await notify('quote', `Devis ${locked.number} ${action === 'accept' ? 'accepté' : 'refusé'}`, `${locked.customer.firstName} ${locked.customer.lastName}, ${locked.totals.total} DT`, action === 'accept' ? `/admin/commandes/${locked.order._id}` : `/admin/devis/${locked._id}`); res.json(publicQuote(locked));
 });
