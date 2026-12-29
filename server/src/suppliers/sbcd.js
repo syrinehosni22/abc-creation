@@ -42,7 +42,7 @@ export function mapProduct(p, zones) {
   const customizable = art !== 'box' && !brand;
   return {
     supplier: 'sbcd', supplierId: String(p.id), reference, name: title, slug: slug(`${title}-${reference}`), description: text.slice(0, 4000), material: field(text, 'Matière').slice(0, 80), art, customizable,
-    zones: customizable ? zones[art] : [], techniques: customizable ? techniquesOf(text, textile) : [], price: 0, active: false, allowBackorder: true, isNew: (p.tags || []).some((x) => /nouvelle collection/i.test(x.name)),
+    zones: customizable ? zones[art] : [], techniques: customizable ? techniquesOf(text, textile).flatMap((t) => (t === 'uv' ? ['uv', 'uv-dtf'] : t)) : [], price: 0, active: false, allowBackorder: true, isNew: (p.tags || []).some((x) => /nouvelle collection/i.test(x.name)),
     variants: (colors.length ? colors : [{ color: 'Standard', hex: '#ffffff' }]).flatMap((v) => sizes.map((size) => ({ ...v, size, available: 0, reserved: 0, minStock: 0 }))),
     categorySourceId: p.categories?.[0]?.id, images: (p.images || []).map((i) => i.src),
   };

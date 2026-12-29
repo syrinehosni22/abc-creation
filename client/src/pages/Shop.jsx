@@ -15,8 +15,8 @@ function Tree({ all, parent = null, open, current, pick, level = 0 }) {
 }
 /** Techniques d'impression proposées comme catégories des articles personnalisés, UV et DTF en premier. */
 function Prints({ now, counts = {}, pick }) {
-  const { settings } = useShop(), rank = (t) => ['uv', 'dtf'].indexOf(t.key) + 1 || 9, list = (settings?.techniques || []).filter((t) => counts[t.key] || ['uv', 'dtf'].includes(t.key)).sort((a, b) => rank(a) - rank(b));
-  return <div className="prints"><button aria-pressed={!now} onClick={() => pick('')}><b>Tout</b><small>Toutes les techniques</small></button>{list.map((t) => <button key={t.key} aria-pressed={now === t.key} onClick={() => pick(t.key)}><b>{t.key === 'dtf' && t.label === 'DTF' ? 'Impression DTF' : t.label}</b><small>{counts[t.key] || 0} article{counts[t.key] > 1 ? 's' : ''}</small></button>)}</div>;
+  const { settings } = useShop(), rank = (t) => ['uv', 'dtf', 'uv-dtf'].indexOf(t.key) + 1 || 9, list = (settings?.techniques || []).filter((t) => counts[t.key] || ['uv', 'dtf', 'uv-dtf'].includes(t.key)).sort((a, b) => rank(a) - rank(b));
+  return <div className="prints"><button aria-pressed={!now} onClick={() => pick('')}><b>Tout</b><small>Toutes les techniques</small></button>{list.map((t) => <button key={t.key} aria-pressed={now === t.key} onClick={() => pick(t.key)}><b>{['DTF', 'UV DTF'].includes(t.label) ? `Impression ${t.label}` : t.label}</b><small>{counts[t.key] || 0} article{counts[t.key] > 1 ? 's' : ''}</small></button>)}</div>;
 }
 export function Catalogue() {
   const [params, setParams] = useSearchParams(), f = Object.fromEntries(params), { categories, settings } = useShop(), [open, setOpen] = useState(false);

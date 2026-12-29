@@ -25,8 +25,8 @@ const custom = () => ({ product: tee._id, color: 'Noir', sizes: { M: 2 }, option
 const make = async (plan, lines = [custom()]) => { const r = await api('POST', '/orders', { ...who, lines, plan }); assert.equal(r.status, 201, r.body.error); return { ...r.body, id: String((await Order.findOne({ token: r.body.token }))._id) }; };
 before(async () => {
   await mongoose.connect(process.env.MONGODB_URI); await mongoose.connection.dropDatabase(); await Promise.all(Object.values(mongoose.models).map((m) => m.syncIndexes()));
-  await Settings.create({ _id: 'main', ...data.settings, techniques: data.settings.techniques.filter((t) => t.key !== 'uv') }); const cats = await Category.insertMany(data.categories);
-  await Product.insertMany(data.products.map((p) => ({ ...p, category: cats.find((c) => c.slug === p.category)._id })));
+  await Settings.create({ _id: 'main', ...data.settings, techniques: data.settings.techniques.filter((t) => !['uv', 'uv-dtf'].includes(t.key)) }); const cats = await Category.insertMany(data.categories);
+  await Product.insertMany(data.products.map((p) => ({ ...p, techniques: p.techniques.filter((t) => t !== 'uv-dtf'), category: cats.find((c) => c.slug === p.category)._id })));
   await User.create({ email: 'admin@test.tn', password: await bcrypt.hash('motdepasse', 4), role: 'admin' });
   server = app.listen(0); root = `http://127.0.0.1:${server.address().port}`; admin = (await api('POST', '/auth/login', { email: 'admin@test.tn', password: 'motdepasse' })).body.token;
   tee = await Product.findOne({ slug: 't-shirt-classique' }); mug = await Product.findOne({ slug: 'mug-ceramique' });
@@ -35,6 +35,11 @@ after(async () => { server.close(); await mongoose.connection.dropDatabase(); aw
 
 test('démarrage : la technique UV manquante est ajoutée une seule fois', async () => {
   await setup(); await setup(); assert.equal((await Settings.findById('main')).techniques.filter((t) => t.key === 'uv').length, 1);
+});
+test('UV DTF : ajoutée une fois aux articles UV, et ne revient pas si on la retire', async () => {
+  assert.ok((await Settings.findById('main')).techniques.some((t) => t.key === 'uv-dtf')); const uv = await Product.countDocuments({ techniques: 'uv' });
+  assert.ok(uv > 0); assert.equal(await Product.countDocuments({ techniques: 'uv-dtf' }), uv); assert.equal(await Product.countDocuments({ slug: 't-shirt-classique', techniques: 'uv-dtf' }), 0);
+  await Settings.updateOne({ _id: 'main' }, { $pull: { techniques: { key: 'uv-dtf' } } }); await setup(); assert.ok(!(await Settings.findById('main')).techniques.some((t) => t.key === 'uv-dtf'));
 });
 test('avance de 50 % au minimum, même avec un réglage plus bas', async () => {
   const t = priceCart([{ total: 100, customized: true, depositRate: 10 }, { total: 100, customized: false }], { settings: { ...data.settings, depositRate: 20, shippingFee: 0 } }); assert.equal(t.deposit, 50);

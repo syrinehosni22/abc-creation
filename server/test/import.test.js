@@ -42,7 +42,7 @@ async function checkUnpriced() {
 }
 test('import, reprise, prix, mise en ligne', async () => {
   const a = await run(); assert.equal(a.code, 0, a.o); assert.match(a.o, /5 créé\(s\).*1 photo\(s\) manquante/);
-  const pen = await M.Product.findOne({ reference: 'E19428' }); assert.equal(pen.art, 'pen'); assert.equal(pen.active, false); assert.deepEqual(pen.variants.map((v) => v.color), ['Noir', 'Marine', 'Vert']); assert.deepEqual([...pen.techniques], ['gravure', 'uv']); assert.equal(pen.photos.length, 2); assert.match(pen.description, /\nMarquage : Impression/);
+  const pen = await M.Product.findOne({ reference: 'E19428' }); assert.equal(pen.art, 'pen'); assert.equal(pen.active, false); assert.deepEqual(pen.variants.map((v) => v.color), ['Noir', 'Marine', 'Vert']); assert.deepEqual([...pen.techniques], ['gravure', 'uv', 'uv-dtf']); assert.equal(pen.photos.length, 2); assert.match(pen.description, /\nMarquage : Impression/);
   assert.ok(await M.Product.exists({ reference: 'B1942-2', customizable: false, 'variants.color': 'Noir' })); const tee = await M.Product.findOne({ reference: 'TEE' }); assert.equal(tee.variants.length, 5); assert.equal(tee.variants[0].color, 'Au choix'); assert.equal((await M.Product.findOne({ reference: 'X9' })).name, 'Divers – objet');
   assert.equal(await M.Category.countDocuments({ slug: 'textile' }), 1, 'la catégorie existante est réutilisée');
   const h = hits; broken = false; const b = await run(); assert.match(b.o, /0 créé\(s\), 1 mis à jour, 4 déjà/); assert.equal(hits, h + 1, 'seule la photo manquante est redemandée'); assert.equal(await M.Product.countDocuments(), 6);
