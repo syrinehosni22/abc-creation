@@ -1,5 +1,5 @@
 import { Order, Product, Promo, getSettings, nextNumber } from '../models/index.js';
-import { NEXT, STATUSES, balanceOf, depositLeft, lineQty, paidOf, preparationBlock, priceCart, priceLine, promoError, round } from '../domain.js';
+import { NEXT, STATUSES, balanceOf, chosenDecor, decorText, depositLeft, lineQty, paidOf, preparationBlock, priceCart, priceLine, promoError, round } from '../domain.js';
 import { fail, isId, num, str, token } from './util.js';
 import { release, reserve, restock, ship } from './stock.js';
 import { client, mail } from './mail.js';
@@ -26,6 +26,8 @@ const clean = (e, zone) => {
   return out;
 };
 export const cleanZones = (zones, product) => Object.fromEntries(product.zones.map((z) => [z.key, (Array.isArray(zones?.[z.key]) ? zones[z.key] : []).slice(0, 60).map((e) => clean(e, z)).filter(Boolean)]).filter(([, v]) => v.length));
+/** Garde seulement les finitions que l'article propose vraiment. */
+export const cleanDecor = (decor, product) => Object.fromEntries(chosenDecor(product, decor).map((d) => [d.key, d.color]));
 export const cleanPreviews = (p, product) => Object.fromEntries(product.zones.map((z) => [z.key, String(p?.[z.key] || '')]).filter(([, v]) => /^data:image\/(png|jpeg|webp);base64,/.test(v) && v.length < 400_000));
 
 /** Relit chaque ligne depuis la base : le prix envoyé par le navigateur n'est jamais utilisé. */
@@ -45,7 +47,7 @@ export async function resolveLines(lines, { quote = false } = {}) {
       if (!p.variants.some((v) => v.color === l.color && v.size === size)) fail(400, `Variante indisponible : ${p.name}, ${str(l.color)}, ${str(size)}.`);
       sizes[size] = num(n);
     }
-    const line = { color: str(l.color, 60), sizes, option: str(l.option, 60), technique: str(l.technique, 40), zones: p.customizable ? cleanZones(l.zones, p) : {} };
+    const line = { color: str(l.color, 60), sizes, option: str(l.option, 60), technique: str(l.technique, 40), decor: cleanDecor(l.decor, p), zones: p.customizable ? cleanZones(l.zones, p) : {} };
     const qty = lineQty(line);
     if (!qty) fail(400, `Indiquez une quantité pour ${p.name}.`);
     if (p.options?.length && !p.options.some((o) => o.label === line.option)) line.option = p.options[0].label;
@@ -56,7 +58,7 @@ export async function resolveLines(lines, { quote = false } = {}) {
     const price = priceLine(p, line, settings);
     return {
       product: p._id, name: p.name, reference: p.reference, slug: p.slug, category: p.category?.name, art: p.art,
-      hex: p.variants.find((v) => v.color === line.color)?.hex, ...line, previews: cleanPreviews(l.previews, p),
+      hex: p.variants.find((v) => v.color === line.color)?.hex, ...line, finish: decorText(p, line.decor), previews: cleanPreviews(l.previews, p),
       qty, unit: price.unit, total: price.total, marking: price.marking, discountPct: price.discountPct, customized, depositRate: p.depositRate ?? undefined,
     };
   });

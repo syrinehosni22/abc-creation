@@ -1,6 +1,8 @@
 // Géométrie des designs. Toutes les mesures sont en centimètres, x et y donnent le centre de l'objet.
 import Konva from 'konva';
-import { sceneOf } from './scene.js';
+import { sceneOf, together } from './scene.js';
+import { decorUrl, isLight } from './art.js';
+import { chosenDecor } from './domain.js';
 import { asset, loadImage } from './api.js';
 
 export const FONTS = ['Poppins', 'Montserrat', 'Oswald', 'Anton', 'Bebas Neue', 'Righteous', 'Playfair Display', 'Lobster', 'Pacifico', 'Dancing Script', 'Caveat', 'Permanent Marker', 'Cairo', 'Tajawal', 'Lalezar', 'Amiri', 'Reem Kufi'];
@@ -41,14 +43,43 @@ export function nodeOf(e, k, images) {
 const pics = {};
 export async function loadPics(els) { await Promise.all(els.filter((e) => e.src && !pics[e.src]).map(async (e) => { try { pics[e.src] = await loadImage(asset(e.src)); } catch { /* image supprimée du serveur */ } })); return { ...pics }; }
 
-/** Image du produit avec le visuel, pour le panier, la commande et l'atelier. */
-export async function snapshot(product, hex, zone, els, size = 520) {
-  await loadFonts(els); const images = await loadPics(els), sc = await sceneOf(product, zone, hex), a = sc.a, s = size / 400;
+/** Gravure et gaufrage : le visuel prend une seule teinte, celle que laisse l'outil dans la matière. */
+export function engraveTone(surface) { const [r, g, b] = [1, 3, 5].map((i) => parseInt((surface || '#888888').slice(i, i + 2), 16)); return !isLight(surface) && r * 0.3 + g * 0.59 + b * 0.11 < 120 ? '#d4d5d2' : r - b > 34 ? '#5a3a22' : '#62666d'; }
+const cut = new Map();
+function engraved(img, tone) {
+  const key = `${img.src.length}|${img.src.slice(-80)}|${tone}`; if (cut.has(key)) return cut.get(key);
+  const k = Math.min(1, 1200 / Math.max(img.width, img.height)), c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(img.width * k)), height: Math.max(1, Math.round(img.height * k)) }), x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
+  const im = x.getImageData(0, 0, c.width, c.height), d = im.data, t = [1, 3, 5].map((i) => parseInt(tone.slice(i, i + 2), 16)); let clear = 0, sum = 0, n = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) clear++; else { sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; n++; } }
+  const cutout = clear > d.length * 0.0125, pale = cutout && n && sum / n > 200; // logo détouré et clair : c'est sa forme qui est gravée
+  for (let i = 0; i < d.length; i += 4) { const l = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11, a = pale ? 1 : cutout ? Math.max(0.35, 1 - l / 255) : 1 - l / 255; d[i] = t[0]; d[i + 1] = t[1]; d[i + 2] = t[2]; d[i + 3] *= a; }
+  x.putImageData(im, 0, 0); cut.set(key, c); return c;
+}
+/** Objets et images tels qu'ils seront marqués avec cette technique. Le design enregistré garde ses couleurs. */
+export function marked(els, images, mono, surface) {
+  if (!mono) return [els, images]; const tone = engraveTone(surface), out = { ...images }; for (const e of els) if (e.src && images[e.src]) out[e.src] = engraved(images[e.src], tone);
+  return [els.map((e) => (e.type === 'text' ? { ...e, fill: tone, stroke: tone } : e)), out];
+}
+/** Finitions choisies, prêtes à poser sur la photo (mesures sur un carré de 400). */
+export async function trimmings(product, picked, sc) {
+  return Promise.all(chosenDecor(product, picked).map(async (d) => { const e = sc.edge, full = d.kind === 'ruban', w = d.area?.w > 0 ? d.area.w * 4 : full ? e.w : Math.min(110, e.w * 0.4), h = full ? w * (e.h / e.w) : w * 0.75, cx = d.area?.w > 0 ? d.area.x * 4 : full ? e.x + e.w / 2 : e.x + e.w - w * 0.42, cy = d.area?.w > 0 ? d.area.y * 4 : full ? e.y + e.h / 2 : e.y + h * 0.36; return { key: d.key, img: await loadImage(decorUrl(d.kind, d.hex, e.w / e.h)), cx, cy, w, h, rot: d.area?.rot || 0 }; }));
+}
+/** Cadre Konva d'une zone : position, rotation et inclinaison de la surface. */
+export const frameOf = (a, s) => ({ x: a.cx * s, y: a.cy * s, rotation: a.rot, skewX: Math.tan(((a.skew || 0) * Math.PI) / 180), offsetX: a.w * s / 2, offsetY: a.h * s / 2 });
+
+/** Image du produit avec tous les visuels visibles sur cette vue et les finitions, pour le panier, la commande et l'atelier. */
+export async function snapshot(product, hex, zone, zones, { mono, decor, size = 520 } = {}) {
+  const sc = await sceneOf(product, zone, hex), s = size / 400, views = [[zone, sc]];
+  if (together(zone)) for (const z of product.zones) if (z.key !== zone.key && zones[z.key]?.length && together(z)) { const o = await sceneOf(product, z, hex); if (o.key === sc.key) views.push([z, o]); }
+  const all = views.flatMap(([z]) => zones[z.key] || []); await loadFonts(all); const pictures = await loadPics(all), extra = await trimmings(product, decor, sc);
   const stage = new Konva.Stage({ container: document.createElement('div'), width: size, height: size }), layer = new Konva.Layer(); stage.add(layer);
   layer.add(new Konva.Rect({ width: size, height: size, fill: '#fff' })); layer.add(new Konva.Image({ image: sc.img, x: sc.box.x * s, y: sc.box.y * s, width: sc.box.w * s, height: sc.box.h * s }));
-  const g = new Konva.Group({ x: a.cx * s, y: a.cy * s, rotation: a.rot, offsetX: a.w * s / 2, offsetY: a.h * s / 2, clipX: 0, clipY: 0, clipWidth: a.w * s, clipHeight: a.h * s });
-  for (const e of els) { const [T, p] = nodeOf(e, a.k * s, images); if (T !== 'Image' || p.image) g.add(new Konva[T](p)); }
-  layer.add(g); layer.draw(); const url = stage.toDataURL({ mimeType: 'image/jpeg', quality: 0.86, pixelRatio: 1 }); stage.destroy(); return url;
+  for (const [z, { a, hex: surface }] of views) {
+    const g = new Konva.Group({ ...frameOf(a, s), clipX: 0, clipY: 0, clipWidth: a.w * s, clipHeight: a.h * s }), [els, images] = marked(zones[z.key] || [], pictures, mono, surface);
+    for (const e of els) { const [T, p] = nodeOf(e, a.k * s, images); if (T !== 'Image' || p.image) g.add(new Konva[T](p)); }
+    layer.add(g);
+  }
+  for (const d of extra) layer.add(new Konva.Image({ image: d.img, x: d.cx * s, y: d.cy * s, offsetX: d.w * s / 2, offsetY: d.h * s / 2, width: d.w * s, height: d.h * s, rotation: d.rot }));
+  layer.draw(); const url = stage.toDataURL({ mimeType: 'image/jpeg', quality: 0.86, pixelRatio: 1 }); stage.destroy(); return { url, seen: views.map(([z]) => z.key) };
 }
 /** Résolution à la taille imprimée, en points par pouce. */
 export const dpi = (e) => (e.type === 'image' && e.pxW ? Math.round(e.pxW / (e.w / 2.54)) : null);

@@ -46,7 +46,13 @@ export function zoneArea(elements = [], zone) {
 
 export const lineQty = (line) => Object.values(line.sizes || {}).reduce((s, n) => s + (Number(n) || 0), 0);
 
-/** Prix d'une ligne : (base + variante + option + marquages) - remise de quantité. */
+/** Finitions choisies (ruban, nœud…) parmi celles que l'article propose : [{ key, label, kind, color, hex, extra }]. */
+export const chosenDecor = (product, picked) => (product.decor || []).flatMap((d) => { const c = d.colors?.find((x) => x.name === picked?.[d.key]); return c ? [{ key: d.key, label: d.label, kind: d.kind, color: c.name, hex: c.hex, extra: d.extra || 0, area: d.area }] : []; });
+export const decorText = (product, picked) => chosenDecor(product, picked).map((d) => `${d.label} ${d.color.toLowerCase()}`).join(', ');
+/** Technique sans couleur : la gravure et le gaufrage prennent la teinte de la matière. */
+export const isMono = (t) => /grav|gaufr/i.test(`${t?.key} ${t?.label}`);
+
+/** Prix d'une ligne : (base + variante + option + finitions + marquages) - remise de quantité. */
 export function priceLine(product, line, settings) {
   const qty = lineQty(line);
   const base = currentPrice(product);
@@ -61,19 +67,20 @@ export function priceLine(product, line, settings) {
     const cost = technique ? round(Math.max(technique.minimum || 0, area * technique.ratePerCm2)) : 0;
     marks.push({ zone: zone.key, label: zone.label, area: Math.round(area), cost });
   }
+  const decorExtra = round(chosenDecor(product, line.decor).reduce((s, d) => s + d.extra, 0));
   const marking = round(marks.reduce((s, m) => s + m.cost, 0));
   let variantExtra = 0;
   for (const [size, n] of Object.entries(line.sizes || {})) {
     const v = (product.variants || []).find((x) => x.color === line.color && x.size === size);
     variantExtra += (v?.extra || 0) * (Number(n) || 0);
   }
-  const gross = (base + optionExtra + marking) * qty + variantExtra;
+  const gross = (base + optionExtra + decorExtra + marking) * qty + variantExtra;
   const tier = (product.tiers || []).filter((t) => qty >= t.qty).sort((a, b) => b.qty - a.qty)[0];
   const discountPct = tier?.discountPct || 0;
   const discount = round((gross * discountPct) / 100);
   const total = round(gross - discount);
   return {
-    qty, base, optionExtra, marking, marks, variantExtra: round(variantExtra), discountPct, discount, total,
+    qty, base, optionExtra, decorExtra, marking, marks, variantExtra: round(variantExtra), discountPct, discount, total,
     unit: qty ? round(total / qty) : 0, customized: marks.length > 0,
   };
 }

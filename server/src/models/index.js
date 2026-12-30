@@ -22,7 +22,7 @@ export const Category = model('Category', new Schema({
 
 const variant = new Schema({
   color: { type: String, required: true }, hex: { type: String, default: '#ffffff' }, size: { type: String, default: 'Unique' },
-  extra: { type: Number, default: 0 },
+  extra: { type: Number, default: 0 }, photo: String, // photo : celle qui montre cette couleur ; vide, elle est cherchée
   // stock physique = available + reserved
   available: { type: Number, default: 0 }, reserved: { type: Number, default: 0 }, minStock: { type: Number, default: 5 },
 });
@@ -36,7 +36,9 @@ const productSchema = new Schema({
   options: [{ _id: false, label: String, extra: Number }], optionName: String,
   quoteOnly: { type: Boolean, default: false }, maxDirectQty: { type: Number, default: 100 },
   customizable: { type: Boolean, default: false },
-  zones: [{ _id: false, key: String, label: String, widthCm: Number, heightCm: Number, photo: String, area: { type: { x: Number, y: Number, w: Number, rot: Number }, default: undefined, _id: false } }], // photo et area : cadre d'impression sur la photo, en %
+  zones: [{ _id: false, key: String, label: String, widthCm: Number, heightCm: Number, photo: String, area: { type: { x: Number, y: Number, w: Number, rot: Number, skew: Number }, default: undefined, _id: false } }], // photo et area : cadre d'impression sur la photo, en %
+  blank: String, // photo vierge, repeinte pour les couleurs sans photo
+  decor: [{ _id: false, key: String, label: String, kind: { type: String, enum: ['noeud', 'ruban'] }, extra: Number, colors: [{ _id: false, name: String, hex: String }], area: { type: { x: Number, y: Number, w: Number, rot: Number }, default: undefined, _id: false } }], // finitions au choix du client
   techniques: [String], depositRate: Number,
   allowBackorder: { type: Boolean, default: false },
   active: { type: Boolean, default: true, index: true }, featured: Boolean, isNew: Boolean, bannerAt: { type: Date, default: null }, // bannerAt : choisi pour la bannière, dans l'ordre des dates
@@ -59,6 +61,7 @@ const address = { street: String, extra: String, city: String, region: String, z
 const item = new Schema({
   product: ref('Product'), name: String, reference: String, slug: String, category: String, art: String, hex: String,
   color: String, sizes: { type: Map, of: Number }, option: String, technique: String,
+  decor: { type: Schema.Types.Mixed, default: {} }, finish: String, // finitions : choix et texte lisible
   zones: { type: Schema.Types.Mixed, default: {} }, previews: { type: Schema.Types.Mixed, default: {} },
   qty: Number, unit: Number, total: Number, customized: Boolean, marking: Number, discountPct: Number,
 });
@@ -93,7 +96,7 @@ export const Quote = model('Quote', new Schema({
 
 export const Design = model('Design', new Schema({
   user: { ...ref('User'), index: true }, product: ref('Product'), name: String, color: String, option: String, technique: String,
-  sizes: { type: Map, of: Number }, zones: Schema.Types.Mixed, previews: Schema.Types.Mixed, shareToken: { type: String, index: true },
+  sizes: { type: Map, of: Number }, decor: Schema.Types.Mixed, zones: Schema.Types.Mixed, previews: Schema.Types.Mixed, shareToken: { type: String, index: true },
 }, opts));
 
 export const Clipart = model('Clipart', new Schema({

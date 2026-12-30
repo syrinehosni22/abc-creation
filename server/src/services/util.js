@@ -7,7 +7,7 @@ export const str = (v, max = 200) => (v == null ? '' : typeof v === 'object' ? '
 export const num = (v, d = 0) => { const n = Number(typeof v === 'object' ? NaN : v); return Number.isFinite(n) ? n : d; };
 export const rx = (s) => new RegExp(str(s, 80).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 export const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
-export const slugify = (s) => str(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const slugify = (s) => str(s).replace(/œ/gi, 'oe').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const isId = (s) => /^[a-f\d]{24}$/i.test(String(s));
 export const id = (s) => (isId(s) ? String(s) : fail(404, 'Élément introuvable.'));
 export const contactOf = (b = {}) => ({
