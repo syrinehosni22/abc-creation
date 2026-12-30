@@ -154,7 +154,7 @@ function paleShape(img, art) {
   return null;
 }
 /** Photos impossibles à repeindre proprement : la vraie photo est gardée, avec une note sur la couleur. */
-const KEEP = new Set(['E24105', 'NEWTON_PEND', 'N23058', 'AB0010', '19219', 'J-2015', 'J-2016', 'YOYO009', 'S24708', 'MU204_16GB', 'MU204_32GB', 'GSX', 'S24310', 'E15581S', 'XRL002', 'SS6512PC', '8020AV', 'ROLLUP', 'MC19_BC', 'MC19_CC', 'MC24_TL', '7M1A', 'SAC_MAR', 'BR01']);
+const KEEP = new Set(['E24105', 'NEWTON_PEND', 'N23058', 'AB0010', '19219', 'J-2015', 'J-2016', 'YOYO009', 'S24708', 'MU204_16GB', 'MU204_32GB', 'GSX', 'S24310', 'E15581S', 'XRL002', 'SS6512PC', '8020AV', 'ROLLUP', 'MC19_BC', 'MC19_CC', 'MC24_TL', '7M1A', 'SAC_MAR', 'BR01', 'S10W', 'AE0284', 'PA1489W']);
 const CLOTHES = ['tee', 'polo', 'hoodie', 'vest', 'cap'];
 /** Vêtement porté : reteinter changerait aussi le reste de la tenue, la vraie photo est gardée. */
 function worn(s, q) { let n = 0; for (let y = q.y0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) { const i = y * M + x; if (s.tag[i] !== q.id) continue; const [r, g, b] = [s.d[i * 4], s.d[i * 4 + 1], s.d[i * 4 + 2]], h = hue(r, g, b), c = Math.max(r, g, b) - Math.min(r, g, b); if (h > 6 && h < 36 && c > 26 && c < 120 && lum(r, g, b) > 80) n++; } return n > q.n * 0.03; }
