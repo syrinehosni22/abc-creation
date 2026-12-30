@@ -116,25 +116,40 @@ function repaint(c, inside, t, box, pale) {
   const hu = flat ? 0 : (() => { let X = 0, Y = 0; for (const [, h] of list) { X += Math.cos((h * Math.PI) / 180); Y += Math.sin((h * Math.PI) / 180); } return ((Math.atan2(Y, X) * 180) / Math.PI + 360) % 360; })();
   const w = new Float32Array(W * H);
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { if (!inside(X, Y)) continue; const n = Y * W + X, i = n * 4, r = d[i], g = d[i + 1], b = d[i + 2], ch = Math.max(r, g, b) - Math.min(r, g, b), l = lum(r, g, b);
-    w[n] = inside(X, Y) * (flat ? (1 - ramp(ch, 22, 46)) * (kind === 'dark' ? 1 - ramp(l, Math.max(95, mid + 52), Math.max(150, mid + 110)) : kind === 'mid' ? 1 - ramp(Math.abs(l - mid), 55, 95) : ramp(l, mid - 105, mid - 50)) : (1 - ramp(Math.abs(((hue(r, g, b) - hu + 540) % 360) - 180), 20, 42)) * ramp(ch, 12, 34)); }
-  if (box) for (let i = 0; i < w.length; i++) if (w[i]) w[i] *= ramp(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), 14, 28); // coffret : le fond noir de la boîte reste noir
+    w[n] = inside(X, Y) * (flat ? (1 - (kind === 'dark' ? ramp(ch, 34, 62) : ramp(ch, 22, 46))) * (kind === 'dark' ? 1 - ramp(l, Math.max(95, mid + 52), Math.max(150, mid + 110)) : kind === 'mid' ? 1 - ramp(Math.abs(l - mid), 55, 95) : ramp(l, mid - 105, mid - 50)) : (1 - ramp(Math.abs(((hue(r, g, b) - hu + 540) % 360) - 180), 20, 42)) * ramp(ch, 12, 34) || 0); if (!flat && mid < 120 && l < 80) w[n] = Math.max(w[n], inside(X, Y) * (1 - ramp(l, 48, 78)) * (1 - ramp(ch, 40, 60))); }
+  if (box) for (let i = 0; i < w.length; i++) if (w[i]) w[i] *= ramp(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), box[0], box[1]); // coffret : le fond noir de la boîte reste noir
   for (let Y = 1; Y < H - 1; Y++) for (let X = 1; X < W - 1; X++) { const n = Y * W + X, m = (w[n] * 2 + w[n - 1] + w[n + 1] + w[n - W] + w[n + W]) / 6; if (m < 0.02) continue; const i = n * 4, l = lum(d[i], d[i + 1], d[i + 2]);
-    const f = kind === 'dark' ? (l <= ref ? 0.5 + 0.5 * ramp(l, low * 0.6, ref) : 1 + (l - ref) / 190) : l / ref; // un noir mat garde son modelé une fois éclairci
-    for (let k = 0; k < 3; k++) { const v = Math.max(18, Math.min(232, t.v[k])), o = f <= 1 ? v * f : v + (255 - v) * Math.min(0.8, (f - 1) * 0.7); d[i + k] = d[i + k] * (1 - m) + o * m; } }
+    const f = kind === 'dark' ? (l <= ref ? 0.5 + 0.5 * ramp(l, low * 0.6, ref) : 1 + (l - ref) / 190) : kind === 'light' ? 1 - Math.max(-0.12, (ref - l) / ref) * (pale ? 2.4 : 1.5) : l / ref; // un noir mat garde son modelé une fois éclairci
+    for (let k = 0; k < 3; k++) { const v = Math.max(18, Math.min(232, t.v[k])), o = f <= 1 ? v * Math.max(0.12, f) : v + (255 - v) * Math.min(0.8, (f - 1) * 0.7); d[i + k] = d[i + k] * (1 - m) + o * m; } }
   x.putImageData(im, 0, 0); return true;
 }
 
-/** Contour d'un article blanc sur fond blanc : seuil le plus strict qui dégage encore le fond. Rend une fonction de 0 à 1, adoucie sur les bords, ou null. */
+/** Moyenne d'un masque sur un carré de rayon r. */
+function blur(m, r) {
+  const a = new Float32Array(M * M), b = new Float32Array(M * M), n = 2 * r + 1, at = (v) => Math.max(0, Math.min(M - 1, v));
+  for (let y = 0; y < M; y++) { let t = 0; for (let x = -r; x <= r; x++) t += m[y * M + at(x)]; for (let x = 0; x < M; x++) { a[y * M + x] = t / n; t += m[y * M + at(x + r + 1)] - m[y * M + at(x - r)]; } }
+  for (let x = 0; x < M; x++) { let t = 0; for (let y = -r; y <= r; y++) t += a[at(y) * M + x]; for (let y = 0; y < M; y++) { b[y * M + x] = t / n; t += a[at(y + r + 1) * M + x] - a[at(y - r) * M + x]; } }
+  return b;
+}
+/** Masque lissé, lu entre les points : les bords repeints restent nets et réguliers. */
+function smooth(mask, tight) {
+  let m = mask; for (let k = 0; k < 2; k++) m = blur(m, 2).map((v) => (v > 0.5 ? 1 : 0)); let gap = 0, on = 0; for (let i = 0; i < M * M; i++) { on += m[i]; if (!!m[i] !== !!mask[i]) gap++; }
+  const soft = blur(m, 1).map((v) => (tight ? ramp(v, 0.45, 1) : ramp(v, 0.25, 0.85))), g = (a, b) => (a >= 0 && b >= 0 && a < M && b < M ? soft[b * M + a] : 0);
+  return { rough: gap / Math.max(1, on), at: (x, y) => { const X = Math.floor(x), Y = Math.floor(y), u = x - X, v = y - Y; return (g(X, Y) * (1 - u) + g(X + 1, Y) * u) * (1 - v) + (g(X, Y + 1) * (1 - u) + g(X + 1, Y + 1) * u) * v; } };
+}
+/** Contour d'un article blanc sur fond blanc : seuil le plus strict qui dégage le fond en gardant un contour régulier. null si la photo ne le permet pas. */
 function paleShape(img, art) {
-  for (const floor of [253, 251, 249, 246, 243, 239]) {
-    const { d, mask, box } = lift(img, M, floor); let rim = 0, out = 0, bg = 0; const x0 = Math.ceil(box.x), x1 = Math.floor(box.x + box.w) - 1, y0 = Math.ceil(box.y), y1 = Math.floor(box.y + box.h) - 1;
+  for (const floor of [253, 251, 249, 246, 243, 239, 235]) {
+    const { d, mask, box } = lift(img, M, floor); let rim = 0, out = 0, bg = 0, sum = 0; const x0 = Math.ceil(box.x), x1 = Math.floor(box.x + box.w) - 1, y0 = Math.ceil(box.y), y1 = Math.floor(box.y + box.h) - 1;
     for (let x = x0; x <= x1; x++) for (const y of [y0 + 1, y1 - 1]) { rim++; if (!mask[y * M + x]) out++; } for (let y = y0; y <= y1; y++) for (const x of [x0 + 1, x1 - 1]) { rim++; if (!mask[y * M + x]) out++; }
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!mask[y * M + x]) bg++; if (out < rim * 0.88 || bg < box.w * box.h * 0.1) continue; if (bg > box.w * box.h * 0.93) return null;
-    if (['mug', 'keyring', 'tumbler', 'bottle', 'tote', 'usb', 'cable'].includes(art)) { // trou de l'anse ou de l'anneau : blanc pur enfermé
-      const seen = new Uint8Array(M * M); for (let s = 0; s < M * M; s++) { const pure = (i) => mask[i] && !seen[i] && Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) >= Math.max(252, floor); if (!pure(s)) continue; const q = [s], all = [s]; seen[s] = 1; while (q.length) { const i = q.pop(); for (const j of [i - 1, i + 1, i - M, i + M]) if (j >= 0 && j < M * M && pure(j)) { seen[j] = 1; q.push(j); all.push(j); } } if (all.length > M * M * 0.004 && all.length < M * M * 0.09) for (const i of all) mask[i] = 0; }
-    }
-    const soft = new Float32Array(M * M); for (let y = 1; y < M - 1; y++) for (let x = 1; x < M - 1; x++) { let v = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) v += mask[(y + b) * M + x + a]; soft[y * M + x] = ramp(v / 9, 0.25, 0.85); }
-    return (x, y) => { const X = Math.floor(x), Y = Math.floor(y), u = x - X, v = y - Y, g = (a, b) => (a >= 0 && b >= 0 && a < M && b < M ? soft[b * M + a] : 0); return (g(X, Y) * (1 - u) + g(X + 1, Y) * u) * (1 - v) + (g(X, Y + 1) * (1 - u) + g(X + 1, Y + 1) * u) * v; };
+    let a0 = M, a1 = 0, b0 = M, b1 = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * M + x; if (!mask[i]) { bg++; sum += lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); } else { a0 = Math.min(a0, x); a1 = Math.max(a1, x); b0 = Math.min(b0, y); b1 = Math.max(b1, y); } }
+    if (out < rim * 0.88 || bg < box.w * box.h * 0.1) continue; if (bg > box.w * box.h * 0.93) return null;
+    // trou de l'anse ou de l'anneau : teinte du fond, enfermée, hors du corps de l'article
+    const back = sum / bg, seen = new Uint8Array(M * M), tall = []; for (let x = a0; x <= a1; x++) { let n = 0; for (let y = b0; y <= b1; y++) n += mask[y * M + x]; tall.push(n); } const most = Math.max(...tall), body = tall.map((n, k) => (n > most * 0.86 ? k + a0 : -1)).filter((v) => v >= 0), l = body[0], r = body.at(-1);
+    const pure = (i) => mask[i] && !seen[i] && Math.abs(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) - back) < 4;
+    for (let p = 0; p < M * M; p++) { if (!pure(p)) continue; const q = [p], all = [p]; seen[p] = 1; let cx = 0, cy = 0; while (q.length) { const i = q.pop(); cx += i % M; cy += (i / M) | 0; for (const k of [i - 1, i + 1, i - M, i + M]) if (k >= 0 && k < M * M && pure(k)) { seen[k] = 1; q.push(k); all.push(k); } }
+      cx /= all.length; cy /= all.length; if (all.length > M * M * 0.002 && (['mug', 'tumbler', 'bottle'].includes(art) ? cx < l || cx > r : art === 'keyring' ? cy < b0 + (b1 - b0) * 0.45 : false)) for (const i of all) mask[i] = 0; }
+    const s = smooth(mask); if (s.rough < 0.02) return s.at;
   }
   return null;
 }
@@ -166,8 +181,9 @@ export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widt
   }
   const lay = (src) => { if (!(flat && h > w * 1.6)) return src; const o = canvas(src.height, src.width), y = pen(o); y.translate(0, src.width); y.rotate(-Math.PI / 2); y.drawImage(src, 0, 0); return o; };
   let base = null; if (other) { const o = canvas(c.width, c.height); pen(o).drawImage(c, 0, 0); base = analyse(lay(o), flat); }
+  const sm = other ? smooth(Uint8Array.from(s.tag, (v) => (v === q.id ? 1 : 0)), true) : null, shape = (X, Y) => (near(gx(X), gy(Y)) ? sm.at((X + 0.5) / k + q.x0 - pad - 0.5, (Y + 0.5) / k + q.y0 - pad - 0.5) : 0);
   const able = other && (p.art !== 'giftset' || plain || wish) && !(CLOTHES.includes(p.art) && worn(s, q)), white = () => { const f = q.alone && paleShape(s.img, p.art); return !!f && repaint(c, (X, Y) => f((X + 0.5) / k + q.x0 - pad - 0.5, (Y + 0.5) / k + q.y0 - pad - 0.5), t, false, true); };
-  const tint = other && (looks(s, q, t) > 0.6 || (able && !(q.alone && q.n > s.box.w * s.box.h * 0.9) && repaint(c, (X, Y) => near(gx(X), gy(Y)), t, p.art === 'giftset')) || (able && white()));
+  const tint = other && (looks(s, q, t) > 0.6 || (able && !(q.alone && q.n > s.box.w * s.box.h * 0.9) && repaint(c, shape, t, p.art === 'giftset' && (plain ? [14, 28] : [5, 13]))) || (able && white()));
   const out = analyse(lay(c), flat); // repeint, l'article garde la même forme et le même cadre que sa photo d'origine
   return { src, tint, other: other && !tint, long: flat && Math.max(w, h) > Math.min(w, h) * 3.2, key: `${src}|${q.id}|${tint ? '' : hex}`, ...out, ...(base && { mask: base.mask, n: base.n, edge: base.edge, base }) };
 }); };
