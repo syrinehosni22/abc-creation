@@ -1,7 +1,7 @@
 import { Product, Settings, getSettings } from '../models/index.js';
 import { MIN_DEPOSIT } from '../domain.js';
 import { settings as defaults } from '../seed-data.js';
-import { SET_REFERENCES, kindOf, setZones } from '../suppliers/kinds.js';
+import { SET_REFERENCES, SPOT_REFERENCES, kindOf, setZones, spotOf } from '../suppliers/kinds.js';
 
 /** Au démarrage : met une base existante au niveau du site. Sans effet la fois suivante. */
 export async function setup() {
@@ -20,6 +20,7 @@ export async function setup() {
       await Product.updateOne({ _id: p._id }, { art: k.art, zones: k.zones, techniques, customizable: true }); opened++;
     }
     for (const p of await Product.find({ supplier: 'sbcd', reference: { $in: SET_REFERENCES }, customizable: true }).select('reference zones').lean()) if (p.zones.length === 1 && !(p.zones[0].area?.w > 0)) { await Product.updateOne({ _id: p._id }, { zones: setZones(p.reference) }); sets++; }
+    for (const reference of SPOT_REFERENCES) await Product.updateOne({ supplier: 'sbcd', reference, customizable: true, 'zones.0': { $exists: true }, 'zones.0.area': { $exists: false } }, { $set: { 'zones.0.area': spotOf(reference) } });
     await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'zones-objets' } }); if (opened || sets) console.log(`Personnalisation : ${opened} article(s) ouvert(s), ${sets} coffret(s) avec une zone par objet.`);
   }
   if (s.depositRate < MIN_DEPOSIT) await Settings.updateOne({ _id: 'main' }, { depositRate: MIN_DEPOSIT });

@@ -107,3 +107,21 @@ test('Google : fiche produit, plan du site, pages privées', async () => {
   for (const x of data.products) { const s = productSeo(x, data.settings.techniques); assert.ok(s.description.length <= 165 && s.title.length <= 65, x.name); }
   assert.ok(productSeo({ ...data.products[0], name: 'Un nom de produit vraiment très long qui dépasse largement la limite' }).title.length <= 65);
 });
+test('catalogue entier personnalisable : une fois, selon le marquage écrit, sans toucher aux réglages faits à la main', async () => {
+  const base = { supplier: 'sbcd', category: tee.category, price: 10, active: true, art: 'box', customizable: false, variants: [{ color: 'Noir' }] }, one = [{ key: 'face', label: 'Couverture', widthCm: 10, heightCm: 15 }], set = { ...base, art: 'giftset', customizable: true, techniques: ['uv'], zones: one };
+  await Product.create([{ ...base, name: 'Écouteurs Bluetooth', slug: 'k1', reference: 'K1', description: 'x\nMarquage : Gravure / Sérigraphie' }, { ...base, name: 'Portefeuille Hugo Boss', slug: 'k2', reference: 'K2', description: 'Marquage : Gravure' }, { ...set, art: 'cap', name: 'Casquette', slug: 'k6', reference: 'CASQ5P_24' }, { ...base, name: 'Trophée en cristal', slug: 'k3', reference: 'K3', description: 'Très beau' },
+    { ...set, name: 'Coffret A', slug: 'k4', reference: 'NP05' }, { ...set, name: 'Coffret B', slug: 'k5', reference: 'NP04', zones: [{ ...one[0], area: { x: 10, y: 10, w: 20, rot: 0 } }] }]);
+  await Settings.updateOne({ _id: 'main' }, { $pull: { upgrades: 'zones-objets' } }); await setup(); const by = async (reference) => Product.findOne({ reference }).lean();
+  let p = await by('K1'); assert.deepEqual([p.art, p.customizable, p.techniques], ['earbuds', true, ['serigraphie', 'gravure']]); assert.equal(p.zones[0].widthCm, 4);
+  assert.equal((await by('K2')).customizable, false); assert.equal((await by('K3')).customizable, false);
+  assert.equal((await by('CASQ5P_24')).zones[0].area.x, 47); p = await by('NP05'); assert.deepEqual(p.zones.map((z) => z.key), ['face', 'coffret', 'stylo', 'batterie']); assert.ok(p.zones.every((z) => z.area.w > 0)); assert.equal((await by('NP04')).zones.length, 1);
+  await Product.updateOne({ reference: 'K1' }, { customizable: false, art: 'box' }); await setup(); assert.equal((await by('K1')).customizable, false, 'jamais refait'); await Product.deleteMany({ supplier: 'sbcd' });
+});
+test('finitions : prix, choix vérifié, commande et photo par couleur', async () => {
+  const p = (await api('GET', `/admin/products/${mug._id}`, null, admin)).body, bow = { label: 'Nœud', kind: 'noeud', extra: 1.5, colors: [{ name: 'Rouge', hex: '#c81f36' }, { name: '', hex: 'x' }] };
+  const r = (await api('PUT', `/admin/products/${mug._id}`, { ...p, blank: '/modeles/mug.webp', decor: [bow, { label: 'Vide', colors: [] }], variants: p.variants.map((v) => ({ ...v, photo: 'http://ailleurs/x.jpg' })) }, admin)).body;
+  assert.equal(r.blank, '/modeles/mug.webp'); assert.equal(r.decor.length, 1); assert.equal(r.decor[0].key, 'noeud'); assert.equal(r.variants[0].photo, '');
+  const v = r.variants[0], line = { product: mug._id, color: v.color, sizes: { [v.size]: 2 } }, total = async (decor) => (await api('POST', '/cart/price', { lines: [{ ...line, decor }] })).body.totals.subtotal, plain = await total({});
+  assert.equal(await total({ noeud: 'Rouge' }), plain + 3); assert.equal(await total({ noeud: 'Violet', autre: 'x' }), plain, 'choix inconnu ignoré');
+  const o = await make('delivery', [{ ...line, decor: { noeud: 'Rouge' } }]); const i = (await Order.findById(o.id)).items[0]; assert.equal(i.finish, 'Nœud rouge'); assert.deepEqual(i.decor, { noeud: 'Rouge' });
+});
