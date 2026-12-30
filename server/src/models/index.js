@@ -38,7 +38,7 @@ const productSchema = new Schema({
   customizable: { type: Boolean, default: false },
   zones: [{ _id: false, key: String, label: String, widthCm: Number, heightCm: Number, photo: String, area: { type: { x: Number, y: Number, w: Number, rot: Number, skew: Number }, default: undefined, _id: false } }], // photo et area : cadre d'impression sur la photo, en %
   blank: String, // photo vierge, repeinte pour les couleurs sans photo
-  decor: [{ _id: false, key: String, label: String, kind: { type: String, enum: ['noeud', 'ruban'] }, extra: Number, colors: [{ _id: false, name: String, hex: String }], area: { type: { x: Number, y: Number, w: Number, rot: Number }, default: undefined, _id: false } }], // finitions au choix du client
+  decor: [{ _id: false, key: String, label: String, kind: { type: String, enum: ['noeud', 'ruban', 'couleur'] }, extra: Number, colors: [{ _id: false, name: String, hex: String }], area: { type: { x: Number, y: Number, w: Number, rot: Number }, default: undefined, _id: false } }], // finitions au choix du client
   techniques: [String], depositRate: Number,
   allowBackorder: { type: Boolean, default: false },
   active: { type: Boolean, default: true, index: true }, featured: Boolean, isNew: Boolean, bannerAt: { type: Date, default: null }, // bannerAt : choisi pour la bannière, dans l'ordre des dates

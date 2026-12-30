@@ -1,3 +1,4 @@
+import { openColors } from '../services/setup.js';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
@@ -128,7 +129,7 @@ const list = (v) => (Array.isArray(v) ? v : []);
 const place = (z, photos) => { if (!list(photos).length) return {}; const at = (v, lo, hi) => Math.min(hi, Math.max(lo, num(v))), a = z.area; return { ...(z.photo && list(photos).includes(z.photo) && { photo: str(z.photo) }), ...(num(a?.w) > 0 && { area: { x: at(a.x, 0, 100), y: at(a.y, 0, 100), w: at(a.w, 1, 100), rot: at(a.rot, -180, 180), ...(num(a.skew) && { skew: at(a.skew, -60, 60) }) } }) }; };
 const PIC = /^\/(uploads|modeles)\/[\w.-]+$/, HEX = /^#[\da-f]{6}$/i;
 /** Finitions proposées au client : ruban ou nœud, avec leurs couleurs et leur supplément. */
-const decor = (l) => { const seen = new Set(); return list(l).map((d) => ({ key: slugify(d.key || d.label), label: str(d.label, 40), kind: d.kind === 'ruban' ? 'ruban' : 'noeud', extra: Math.max(0, num(d.extra)), colors: list(d.colors).map((c) => ({ name: str(c.name, 40), hex: HEX.test(c.hex) ? c.hex : '#d7263d' })).filter((c) => c.name).slice(0, 20), ...(num(d.area?.w) > 0 && { area: { x: Math.min(100, Math.max(0, num(d.area.x))), y: Math.min(100, Math.max(0, num(d.area.y))), w: Math.min(100, Math.max(5, num(d.area.w))), rot: num(d.area.rot) } }) })).filter((d) => d.key && d.colors.length && !seen.has(d.key) && seen.add(d.key)).slice(0, 6); };
+const decor = (l) => { const seen = new Set(); return list(l).map((d) => ({ key: slugify(d.key || d.label), label: str(d.label, 40), kind: ['ruban', 'couleur'].includes(d.kind) ? d.kind : 'noeud', extra: Math.max(0, num(d.extra)), colors: list(d.colors).map((c) => ({ name: str(c.name, 40), hex: HEX.test(c.hex) ? c.hex : '#d7263d' })).filter((c) => c.name).slice(0, 20), ...(num(d.area?.w) > 0 && { area: { x: Math.min(100, Math.max(0, num(d.area.x))), y: Math.min(100, Math.max(0, num(d.area.y))), w: Math.min(100, Math.max(5, num(d.area.w))), rot: num(d.area.rot) } }) })).filter((d) => d.key && d.colors.length && !seen.has(d.key) && seen.add(d.key)).slice(0, 6); };
 function productBody(b) {
   const p = {
     name: str(b.name, 120), slug: slugify(b.slug || b.name), reference: str(b.reference, 40), description: str(b.description, 4000), material: str(b.material, 80), leadTime: str(b.leadTime, 80), category: b.category ? id(b.category?._id || b.category) : null,
@@ -200,6 +201,8 @@ admin.post('/products/import', only, async (req, res) => {
 });
 admin.post('/uploads', only, upload.single('file'), async (req, res) => res.status(201).json({ url: await saveImage(req.file) }));
 admin.post('/stock', async (req, res) => { const b = req.body; await adjust({ product: id(b.product), variant: id(b.variant), kind: ['in', 'out', 'inventory'].includes(b.kind) ? b.kind : fail(400, 'Type de mouvement invalide.'), qty: num(b.qty, -1), reason: str(b.reason), author: who(req) }); res.json({ ok: true }); });
+/** Couleurs au choix : ajoutées ou retirées d'un coup sur les articles personnalisables qui n'ont qu'une couleur. */
+admin.post('/products/open-colors', only, async (req, res) => { const changed = await openColors(req.body.on !== false); refreshBanner(); res.json({ changed }); });
 admin.get('/movements', async (req, res) => res.json(await StockMovement.find({ ...range(req.query).filter, ...(req.query.product && { product: id(req.query.product) }) }).sort('-createdAt').limit(200).lean()));
 
 /* ---------- Réglages, clients, contenus ---------- */

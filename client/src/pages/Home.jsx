@@ -17,8 +17,8 @@ const newest = async (n) => { const r = await api.get(`/products?new=1&limit=${n
 const SAMPLES = [['textile', 'T-shirts et sweats', 'Équipes et événements', [['hoodie', '#0b1f4b'], ['tee', '#0076cc'], ['polo', '#d6117c']]], ['maison', 'Mugs et cadeaux', 'À offrir', [['mug', '#d6117c'], ['bottle', '#0076cc'], ['tumbler', '#0b1f4b']]], ['bureau', 'Bureau et écriture', 'Pour vos clients', [['notebook', '#5f2d95'], ['notebook', '#0076cc'], ['notebook', '#f7b733']]]];
 const HUES = [207, 327, 266];
 /** Carte d'une catégorie, texte posé sur l'image : celle choisie dans l'administration, sinon une mise en scène de ses produits détourés. */
-function Card({ i, to, name, note, cover, cuts, photo }) {
-  return <Link to={to} className={cover ? 'own' : undefined} style={{ '--h': HUES[i % 3] }}>
+function Card({ i, to, name, note, cover, bright, cuts, photo }) {
+  return <Link to={to} className={cover ? (bright ? 'own bright' : 'own') : undefined} style={{ '--h': HUES[i % 3] }}>
     {cover ? <img className="cover" src={cover} alt="" /> : <span className={`scene c${cuts.length}`}>{cuts.length ? cuts.map((u, k) => <img key={u} className={`k${k + 1}`} src={u} alt="" />) : photo && <img className="plain" src={photo} alt="" />}</span>}
     <div><small>{note}</small><h2>{name}</h2></div>
   </Link>;
@@ -38,7 +38,7 @@ export default function Home() {
     </div></section>}
     <SideCats />
     <Vip />
-    <section className="wrap trio">{!cards && !noCards ? [0, 1, 2].map((i) => <span key={i} className="wait" />) : [...(cards || []).map((c) => ({ to: `/boutique?cat=${c.slug}`, name: c.name, note: `${c.count} produit${c.count > 1 ? 's' : ''}`, cover: c.image && asset(c.image), cuts: c.cuts.length ? c.cuts.map(asset) : c.art && !c.image ? [artUrl(c.art, c.color)] : [], photo: c.photo && asset(c.photo) })),
+    <section className="wrap trio">{!cards && !noCards ? [0, 1, 2].map((i) => <span key={i} className="wait" />) : [...(cards || []).map((c) => ({ to: `/boutique?cat=${c.slug}`, name: c.name, note: `${c.count} produit${c.count > 1 ? 's' : ''}`, cover: c.image && asset(c.image), bright: c.bright, cuts: c.cuts.length ? c.cuts.map(asset) : c.art && !c.image ? [artUrl(c.art, c.color)] : [], photo: c.photo && asset(c.photo) })),
       ...(photos.length ? [] : SAMPLES.map(([cat, name, note, arts]) => ({ to: `/boutique?cat=${cat}`, name, note, cuts: arts.map(([a, hex]) => artUrl(a, hex)) })))].slice(0, cards?.length === 6 ? 6 : 3).map((c, i) => <Card key={c.to} i={i} {...c} />)}</section>
     <section className="wrap"><div className="tabs" role="tablist">{TABS.map(([, l], i) => <button key={l} role="tab" aria-selected={i === tab} onClick={() => setTab(i)}>{l}</button>)}</div>
       {main.error ? <Failed error={main.error} retry={main.reload} /> : !main.data ? <Loading what="Chargement des produits" /> : <div className="grid">{main.data.items.map((p) => <ProductCard key={p.slug} p={p} />)}</div>}</section>

@@ -46,6 +46,9 @@ export function zoneArea(elements = [], zone) {
 
 export const lineQty = (line) => Object.values(line.sizes || {}).reduce((s, n) => s + (Number(n) || 0), 0);
 
+/** Couleurs proposées quand la fiche n'en montre qu'une : le client indique la couleur souhaitée, l'équipe la confirme avant l'impression. */
+export const PALETTE = [['Noir', '#1c1d22'], ['Blanc', '#ffffff'], ['Gris', '#a9afbc'], ['Marine', '#0b1f4b'], ['Bleu', '#2866c4'], ['Turquoise', '#17a9bd'], ['Vert', '#2f8f5b'], ['Jaune', '#f7b733'], ['Orange', '#f8722c'], ['Rouge', '#d7263d'], ['Rose', '#f0368b'], ['Violet', '#7a3fb0'], ['Marron', '#6d4630']].map(([name, hex]) => ({ name, hex }));
+export const WISH = { key: 'couleur', label: 'Couleur souhaitée', kind: 'couleur', extra: 0, colors: PALETTE };
 /** Finitions choisies (ruban, nœud…) parmi celles que l'article propose : [{ key, label, kind, color, hex, extra }]. */
 export const chosenDecor = (product, picked) => (product.decor || []).flatMap((d) => { const c = d.colors?.find((x) => x.name === picked?.[d.key]); return c ? [{ key: d.key, label: d.label, kind: d.kind, color: c.name, hex: c.hex, extra: d.extra || 0, area: d.area }] : []; });
 export const decorText = (product, picked) => chosenDecor(product, picked).map((d) => `${d.label} ${d.color.toLowerCase()}`).join(', ');

@@ -1,4 +1,4 @@
-import { bannerItems, cardShots } from '../services/banner.js';
+import { bannerItems, cardShots, isBright } from '../services/banner.js';
 import { vipSection } from '../services/vip.js';
 import { Router } from 'express';
 import multer from 'multer';
@@ -36,7 +36,7 @@ shop.get('/categories', async (_q, res) => res.json(await categoryList()));
 shop.get('/cards', async (_q, res) => {
   const list = (await categoryList()).filter((c) => !c.parent && c.count && (c.image || c.spotlight || (c.photos.length && !/\bvip\b/i.test(c.name)))).sort((a, b) => !!b.spotlight - !!a.spotlight || !!b.image - !!a.image || b.count - a.count), out = [];
   list.splice(list.filter((c) => c.image || c.spotlight).length >= 6 ? 6 : 3); // une ou deux rangées pleines
-  for (const c of list) out.push({ slug: c.slug, name: c.name, count: c.count, image: c.image || null, cuts: c.image ? [] : await cardShots(UPLOADS, c.photos), photo: c.photos[0] || null });
+  for (const c of list) out.push({ slug: c.slug, name: c.name, count: c.count, image: c.image || null, bright: await isBright(UPLOADS, c.image), cuts: c.image ? [] : await cardShots(UPLOADS, c.photos), photo: c.photos[0] || null });
   res.json(out);
 });
 const publicProduct = ({ cost, sold, supplier, supplierId, ...p }) => ({ ...p, currentPrice: currentPrice(p), variants: p.variants.map(({ reserved, minStock, ...v }) => v) });
@@ -105,7 +105,7 @@ shop.post('/contact', slow, async (req, res) => {
 });
 
 /* ---------- Images importées ---------- */
-export const UPLOADS = fileURLToPath(new URL('../../uploads', import.meta.url));
+export const UPLOADS = process.env.UPLOADS_DIR || fileURLToPath(new URL('../../uploads', import.meta.url));
 const EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' };
 const magic = (b) => (b.subarray(0, 4).toString('hex') === '89504e47' ? 'image/png' : b.subarray(0, 3).toString('hex') === 'ffd8ff' ? 'image/jpeg' : b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : null);
 export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } });

@@ -108,39 +108,73 @@ function closest(found, t) {
 /** Repeint la matière principale d'un article dans une autre couleur. Les ombres, les reflets et la texture sont gardés ; le métal, le bois et les écrans d'une autre teinte ne changent pas.
  *  Rend false si l'article n'a pas de matière dominante, ou s'il est blanc sur fond blanc : le résultat serait faux. */
 const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
-function repaint(c, inside, t, box) {
+function repaint(c, inside, t, box, pale) {
   const x = pen(c), im = x.getImageData(0, 0, c.width, c.height), d = im.data, W = c.width, H = c.height, step = Math.max(1, Math.round(Math.sqrt((W * H) / 60000))), bins = new Map(); let all = 0;
   for (let Y = 0; Y < H; Y += step) for (let X = 0; X < W; X += step) { if (!inside(X, Y)) continue; const i = (Y * W + X) * 4, r = d[i], g = d[i + 1], b = d[i + 2], ch = Math.max(r, g, b) - Math.min(r, g, b), l = lum(r, g, b), k = ch < 30 ? (l < 105 ? 'dark' : l < 200 ? 'mid' : 'light') : Math.round(hue(r, g, b) / 30) % 12, o = bins.get(k) || []; o.push([l, hue(r, g, b), ch]); bins.set(k, o); all++; }
   if (!all) return false; const [kind, list] = [...bins].sort((a, b) => b[1].length - a[1].length)[0]; if (list.length < all * 0.34) return false;
-  const ls = list.map((v) => v[0]).sort((a, b) => a - b), at = (q) => ls[Math.min(ls.length - 1, Math.floor(ls.length * q))], mid = at(0.5), ref = at(0.6), low = at(0.03), flat = typeof kind === 'string'; if (flat && mid > 224) return false;
+  const ls = list.map((v) => v[0]).sort((a, b) => a - b), at = (q) => ls[Math.min(ls.length - 1, Math.floor(ls.length * q))], mid = at(0.5), ref = at(0.6), low = at(0.03), flat = typeof kind === 'string'; if (flat && mid > 224 && !pale) return false;
   const hu = flat ? 0 : (() => { let X = 0, Y = 0; for (const [, h] of list) { X += Math.cos((h * Math.PI) / 180); Y += Math.sin((h * Math.PI) / 180); } return ((Math.atan2(Y, X) * 180) / Math.PI + 360) % 360; })();
   const w = new Float32Array(W * H);
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { if (!inside(X, Y)) continue; const n = Y * W + X, i = n * 4, r = d[i], g = d[i + 1], b = d[i + 2], ch = Math.max(r, g, b) - Math.min(r, g, b), l = lum(r, g, b);
-    w[n] = flat ? (1 - ramp(ch, 22, 46)) * (kind === 'dark' ? 1 - ramp(l, Math.max(95, mid + 52), Math.max(150, mid + 110)) : kind === 'mid' ? 1 - ramp(Math.abs(l - mid), 55, 95) : ramp(l, mid - 105, mid - 50)) : (1 - ramp(Math.abs(((hue(r, g, b) - hu + 540) % 360) - 180), 20, 42)) * ramp(ch, 12, 34); }
-  if (box) for (let i = 0; i < w.length; i++) if (w[i]) w[i] *= ramp(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), 14, 28); // coffret : le fond noir de la boîte reste noir
+    w[n] = inside(X, Y) * (flat ? (1 - (kind === 'dark' ? ramp(ch, 34, 62) : ramp(ch, 22, 46))) * (kind === 'dark' ? 1 - ramp(l, Math.max(95, mid + 52), Math.max(150, mid + 110)) : kind === 'mid' ? 1 - ramp(Math.abs(l - mid), 55, 95) : ramp(l, mid - 105, mid - 50)) : (1 - ramp(Math.abs(((hue(r, g, b) - hu + 540) % 360) - 180), 20, 42)) * ramp(ch, 12, 34) || 0); if (!flat && mid < 120 && l < 80) w[n] = Math.max(w[n], inside(X, Y) * (1 - ramp(l, 48, 78)) * (1 - ramp(ch, 40, 60))); }
+  if (box) for (let i = 0; i < w.length; i++) if (w[i]) w[i] *= ramp(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), box[0], box[1]); // coffret : le fond noir de la boîte reste noir
   for (let Y = 1; Y < H - 1; Y++) for (let X = 1; X < W - 1; X++) { const n = Y * W + X, m = (w[n] * 2 + w[n - 1] + w[n + 1] + w[n - W] + w[n + W]) / 6; if (m < 0.02) continue; const i = n * 4, l = lum(d[i], d[i + 1], d[i + 2]);
-    const f = kind === 'dark' ? (l <= ref ? 0.5 + 0.5 * ramp(l, low * 0.6, ref) : 1 + (l - ref) / 190) : l / ref; // un noir mat garde son modelé une fois éclairci
-    for (let k = 0; k < 3; k++) { const v = Math.max(18, Math.min(232, t.v[k])), o = f <= 1 ? v * f : v + (255 - v) * Math.min(0.8, (f - 1) * 0.7); d[i + k] = d[i + k] * (1 - m) + o * m; } }
+    const f = kind === 'dark' ? (l <= ref ? 0.5 + 0.5 * ramp(l, low * 0.6, ref) : 1 + (l - ref) / 190) : kind === 'light' ? 1 - Math.max(-0.12, (ref - l) / ref) * (pale ? 2.4 : 1.5) : l / ref; // un noir mat garde son modelé une fois éclairci
+    for (let k = 0; k < 3; k++) { const v = Math.max(18, Math.min(232, t.v[k])), o = f <= 1 ? v * Math.max(0.12, f) : v + (255 - v) * Math.min(0.8, (f - 1) * 0.7); d[i + k] = d[i + k] * (1 - m) + o * m; } }
   x.putImageData(im, 0, 0); return true;
 }
 
+/** Moyenne d'un masque sur un carré de rayon r. */
+function blur(m, r) {
+  const a = new Float32Array(M * M), b = new Float32Array(M * M), n = 2 * r + 1, at = (v) => Math.max(0, Math.min(M - 1, v));
+  for (let y = 0; y < M; y++) { let t = 0; for (let x = -r; x <= r; x++) t += m[y * M + at(x)]; for (let x = 0; x < M; x++) { a[y * M + x] = t / n; t += m[y * M + at(x + r + 1)] - m[y * M + at(x - r)]; } }
+  for (let x = 0; x < M; x++) { let t = 0; for (let y = -r; y <= r; y++) t += a[at(y) * M + x]; for (let y = 0; y < M; y++) { b[y * M + x] = t / n; t += a[at(y + r + 1) * M + x] - a[at(y - r) * M + x]; } }
+  return b;
+}
+/** Masque lissé, lu entre les points : les bords repeints restent nets et réguliers. */
+function smooth(mask, tight) {
+  let m = mask; for (let k = 0; k < 2; k++) m = blur(m, 2).map((v) => (v > 0.5 ? 1 : 0)); let gap = 0, on = 0; for (let i = 0; i < M * M; i++) { on += m[i]; if (!!m[i] !== !!mask[i]) gap++; }
+  const soft = blur(m, 1).map((v) => (tight ? ramp(v, 0.45, 1) : ramp(v, 0.25, 0.85))), g = (a, b) => (a >= 0 && b >= 0 && a < M && b < M ? soft[b * M + a] : 0);
+  return { rough: gap / Math.max(1, on), at: (x, y) => { const X = Math.floor(x), Y = Math.floor(y), u = x - X, v = y - Y; return (g(X, Y) * (1 - u) + g(X + 1, Y) * u) * (1 - v) + (g(X, Y + 1) * (1 - u) + g(X + 1, Y + 1) * u) * v; } };
+}
+/** Contour d'un article blanc sur fond blanc : seuil le plus strict qui dégage le fond en gardant un contour régulier. null si la photo ne le permet pas. */
+function paleShape(img, art) {
+  for (const floor of [253, 251, 249, 246, 243, 239, 235]) {
+    const { d, mask, box } = lift(img, M, floor); let rim = 0, out = 0, bg = 0, sum = 0; const x0 = Math.ceil(box.x), x1 = Math.floor(box.x + box.w) - 1, y0 = Math.ceil(box.y), y1 = Math.floor(box.y + box.h) - 1;
+    for (let x = x0; x <= x1; x++) for (const y of [y0 + 1, y1 - 1]) { rim++; if (!mask[y * M + x]) out++; } for (let y = y0; y <= y1; y++) for (const x of [x0 + 1, x1 - 1]) { rim++; if (!mask[y * M + x]) out++; }
+    let a0 = M, a1 = 0, b0 = M, b1 = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const i = y * M + x; if (!mask[i]) { bg++; sum += lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); } else { a0 = Math.min(a0, x); a1 = Math.max(a1, x); b0 = Math.min(b0, y); b1 = Math.max(b1, y); } }
+    if (out < rim * 0.88 || bg < box.w * box.h * 0.1) continue; if (bg > box.w * box.h * 0.93) return null;
+    // trou de l'anse ou de l'anneau : teinte du fond, enfermée, hors du corps de l'article
+    const back = sum / bg, seen = new Uint8Array(M * M), tall = []; for (let x = a0; x <= a1; x++) { let n = 0; for (let y = b0; y <= b1; y++) n += mask[y * M + x]; tall.push(n); } const most = Math.max(...tall), body = tall.map((n, k) => (n > most * 0.86 ? k + a0 : -1)).filter((v) => v >= 0), l = body[0], r = body.at(-1);
+    const pure = (i) => mask[i] && !seen[i] && Math.abs(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) - back) < (art === 'keyring' ? 8 : 4);
+    for (let p = 0; p < M * M; p++) { if (!pure(p)) continue; const q = [p], all = [p]; seen[p] = 1; let cx = 0, cy = 0; while (q.length) { const i = q.pop(); cx += i % M; cy += (i / M) | 0; for (const k of [i - 1, i + 1, i - M, i + M]) if (k >= 0 && k < M * M && pure(k)) { seen[k] = 1; q.push(k); all.push(k); } }
+      cx /= all.length; cy /= all.length; if (all.length > M * M * 0.002 && (['mug', 'tumbler', 'bottle'].includes(art) ? cx < l || cx > r : art === 'keyring' ? cy < b0 + (b1 - b0) * 0.45 : false)) for (const i of all) mask[i] = 0; }
+    const s = smooth(mask); if (s.rough < 0.012) return s.at;
+  }
+  return null;
+}
+/** Photos impossibles à repeindre proprement : la vraie photo est gardée, avec une note sur la couleur. */
+const KEEP = new Set(['E24105', 'NEWTON_PEND', 'N23058', 'AB0010', '19219', 'J-2015', 'J-2016', 'YOYO009', 'S24708', 'MU204_16GB', 'MU204_32GB', 'GSX', 'S24310', 'E15581S', 'XRL002', 'SS6512PC', '8020AV', 'ROLLUP', 'MC19_BC', 'MC19_CC', 'MC24_TL', '7M1A', 'SAC_MAR', 'BR01', 'S10W', 'AE0284', 'PA1489W']);
 const CLOTHES = ['tee', 'polo', 'hoodie', 'vest', 'cap'];
 /** Vêtement porté : reteinter changerait aussi le reste de la tenue, la vraie photo est gardée. */
 function worn(s, q) { let n = 0; for (let y = q.y0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) { const i = y * M + x; if (s.tag[i] !== q.id) continue; const [r, g, b] = [s.d[i * 4], s.d[i * 4 + 1], s.d[i * 4 + 2]], h = hue(r, g, b), c = Math.max(r, g, b) - Math.min(r, g, b); if (h > 6 && h < 36 && c > 26 && c < 120 && lum(r, g, b) > 80) n++; } return n > q.n * 0.03; }
 /** Un seul article, dans la couleur demandée : pris sur la photo qui la montre, sinon reteinté. Un article long et étroit est couché pour écrire dans le sens de lecture. */
-export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widthCm ? z.widthCm / z.heightCm > 2.5 : p.art === 'pen', flat = wide && p.art !== 'giftset', own = p.variants?.find((v) => v.hex === hex && v.photo && p.photos.includes(v.photo))?.photo; return once(`s|${only || (p.photos || []).join()}|${own || ''}|${p.blank || ''}|${hex}|${flat}|${(p.variants || []).map((v) => v.hex).join()}`, async () => {
+export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widthCm ? z.widthCm / z.heightCm > 2.5 : p.art === 'pen', flat = wide && p.art !== 'giftset', own = p.variants?.find((v) => v.hex === hex && v.photo && p.photos.includes(v.photo))?.photo; return once(`s|${only || (p.photos || []).join()}|${own || ''}|${p.blank || ''}|${KEEP.has(p.reference)}|${hex}|${flat}|${(p.variants || []).map((v) => v.hex).join()}`, async () => {
   const photos = only ? [only] : own ? [own] : p.photos || [], t = target(hex), found = []; let first = null;
   for (const src of photos) {
     const s = await split(src).catch(() => null); if (!s?.list.length) continue; first ||= { src, s };
     for (const q of s.list) found.push({ src, s, q, score: looks(s, q, t) });
   }
-  const colors = new Map((p.variants || []).map((v) => [v.hex, v.color])), top = (list) => list.reduce((a, b) => (b.score > a.score + 0.04 ? b : a)), best = found.length ? top(found) : null, free = () => { const taken = new Set(); for (const h2 of colors.keys()) if (h2 !== hex) { const x = top(found.map((y) => ({ ...y, score: looks(y.s, y.q, target(h2)) }))); if (x.score > 0.22) taken.add(x.q); } return found.filter((x) => !taken.has(x.q)); }; // un article déjà pris par une autre couleur n'est pas proposé deux fois
-  let pick = own && best ? best : best?.score > 0.22 ? best : found.some((x) => !x.q.alone) ? closest(free(), t) : null, plain = false; const seen = !!pick;
+  const colors = new Map((p.variants || []).map((v) => [v.hex, v.color])), top = (list) => list.reduce((a, b) => (b.score > a.score + 0.04 ? b : a)), wish = colors.size > 0 && !colors.has(hex), best = found.length ? top(found) : null, free = () => { const taken = new Set(); for (const h2 of colors.keys()) if (h2 !== hex) { const x = top(found.map((y) => ({ ...y, score: looks(y.s, y.q, target(h2)) }))); if (x.score > 0.22) taken.add(x.q); } return found.filter((x) => !taken.has(x.q)); }; // un article déjà pris par une autre couleur n'est pas proposé deux fois
+  let pick = own && best ? best : best?.score > (wish ? 0.5 : 0.22) ? best : !wish && found.some((x) => !x.q.alone) ? closest(free(), t) : null, plain = false; const seen = !!pick;
   // aucune photo de cette couleur : la photo vierge de l'article, si elle existe, est repeinte
   if (!seen && !only && p.blank) { const s = await split(p.blank).catch(() => null); if (s?.list.length) { pick = { src: p.blank, s, q: s.list[0] }; plain = true; } }
   if (!pick && !first) return null;
-  const natural = NATURAL.test(colors.get(hex) || ''), other = !seen && (plain || colors.size > 1) && !natural;
-  const { src, s, q } = pick || found.find((x) => x.src === first.src), k = Math.max(s.img.width, s.img.height) / M, pad = 3, w = q.x1 - q.x0 + 1 + pad * 2, h = q.y1 - q.y0 + 1 + pad * 2, c = canvas(w * k, h * k), x = pen(c);
+  const natural = NATURAL.test(colors.get(hex) || ''), other = !seen && (plain || wish || colors.size > 1) && !natural;
+  // l'article dans sa couleur d'origine sert de base ; si c'est une photo d'ambiance ou portée, une photo de l'article seul est préférée
+  const scenic = (x) => x.q.alone && x.q.n > x.s.box.w * x.s.box.h * 0.9, usual = found.find((x) => x.src === first?.src); let base0 = usual, moved = false;
+  if (!pick && wish && found.length) { const own0 = p.variants[0]?.hex, near0 = own0 && !NATURAL.test(p.variants[0].color) ? top(found.map((x) => ({ x, score: looks(x.s, x.q, target(own0)) }))) : null; if (near0?.score > 0.22) base0 = near0.x; const bad = (x) => scenic(x) || (CLOTHES.includes(p.art) && worn(x.s, x.q)); if (bad(base0)) { const better = found.find((x) => !bad(x)); if (better) { base0 = better; moved = true; } } }
+  const { src, s, q } = pick || base0, k = Math.max(s.img.width, s.img.height) / M, pad = 3, w = q.x1 - q.x0 + 1 + pad * 2, h = q.y1 - q.y0 + 1 + pad * 2, c = canvas(w * k, h * k), x = pen(c);
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(s.img, (s.box.x - q.x0 + pad) * k, (s.box.y - q.y0 + pad) * k, s.box.w * k, s.box.h * k);
   const near = (X, Y) => X >= 0 && Y >= 0 && X < M && Y < M && s.tag[Y * M + X] === q.id, gx = (X) => Math.floor(X / k) + q.x0 - pad, gy = (Y) => Math.floor(Y / k) + q.y0 - pad;
   if (!q.alone) {
@@ -152,9 +186,11 @@ export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widt
   }
   const lay = (src) => { if (!(flat && h > w * 1.6)) return src; const o = canvas(src.height, src.width), y = pen(o); y.translate(0, src.width); y.rotate(-Math.PI / 2); y.drawImage(src, 0, 0); return o; };
   let base = null; if (other) { const o = canvas(c.width, c.height); pen(o).drawImage(c, 0, 0); base = analyse(lay(o), flat); }
-  const tint = other && (looks(s, q, t) > 0.5 || ((p.art !== 'giftset' || plain) && !(q.alone && q.n > s.box.w * s.box.h * 0.9) && !(CLOTHES.includes(p.art) && worn(s, q)) && repaint(c, (X, Y) => near(gx(X), gy(Y)), t, p.art === 'giftset')));
+  const sm = other ? smooth(Uint8Array.from(s.tag, (v) => (v === q.id ? 1 : 0)), true) : null, shape = (X, Y) => (near(gx(X), gy(Y)) ? sm.at((X + 0.5) / k + q.x0 - pad - 0.5, (Y + 0.5) / k + q.y0 - pad - 0.5) : 0);
+  const able = other && !KEEP.has(p.reference) && (p.art !== 'giftset' || plain || wish) && !(CLOTHES.includes(p.art) && worn(s, q)), white = () => { const f = q.alone && p.art !== 'mug' && paleShape(s.img, p.art); return !!f && repaint(c, (X, Y) => f((X + 0.5) / k + q.x0 - pad - 0.5, (Y + 0.5) / k + q.y0 - pad - 0.5), t, false, true); };
+  const tint = other && (looks(s, q, t) > 0.6 || (able && !(q.alone && q.n > s.box.w * s.box.h * 0.9) && repaint(c, shape, t, p.art === 'giftset' && (plain ? [14, 28] : [5, 13]))) || (able && white()));
   const out = analyse(lay(c), flat); // repeint, l'article garde la même forme et le même cadre que sa photo d'origine
-  return { src, tint, other: other && !tint, long: flat && Math.max(w, h) > Math.min(w, h) * 3.2, key: `${src}|${q.id}|${tint ? '' : hex}`, ...out, ...(base && { mask: base.mask, n: base.n, edge: base.edge, base }) };
+  return { src, moved, tint, other: other && !tint, long: flat && Math.max(w, h) > Math.min(w, h) * 3.2, key: `${src}|${q.id}|${tint ? '' : hex}`, ...out, ...(base && { mask: base.mask, n: base.n, edge: base.edge, base }) };
 }); };
 
 /** Cherche le plus grand cadre de ce format posé sur le produit, de préférence sur la couleur choisie. Un format très allongé (stylo) peut aussi être tourné. */
@@ -195,7 +231,7 @@ export async function sceneOf(p, zone, hex) {
   const preset = BLANKS.find((b) => b.url === one.src)?.area;
   const put = (r) => ({ cx: X(r.cx), cy: Y(r.cy), w: r.w * big, rot: r.rot }); let r;
   if (preset && (p.photos?.length || !(zone.area?.w > 0)) && zone.key === p.zones[0].key) r = { cx: preset[0] * 4, cy: preset[1] * 4, w: Math.min(preset[2] * 4, preset[3] * 4 * ratio), rot: preset[4] || 0, skew: preset[5] || 0 };
-  else if (zone.area?.w > 0) r = { cx: zone.area.x * 4, cy: zone.area.y * 4, w: zone.area.w * 4, rot: zone.area.rot || 0, skew: zone.area.skew || 0 };
+  else if (zone.area?.w > 0 && !one.moved) r = { cx: zone.area.x * 4, cy: zone.area.y * 4, w: zone.area.w * 4, rot: zone.area.rot || 0, skew: zone.area.skew || 0 };
   else if (/^manche/.test(zone.key) && p.zones[0].key !== zone.key) { // manche : à l'échelle de la face, sur le côté du vêtement (la manche gauche est à droite sur la photo)
     const f = await auto(one.key, one, p.zones[0], hex); r = put({ cx: e.x + e.w * (/gauche/.test(zone.key) ? 0.88 : 0.12), cy: e.y + e.h * 0.27, w: (f.w / p.zones[0].widthCm) * zone.widthCm, rot: 0 });
   } else if (['tee', 'polo', 'hoodie'].includes(p.art)) { // vêtement : sur la poitrine, plus étroit s'il est porté
