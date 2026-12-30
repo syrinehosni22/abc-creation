@@ -13,6 +13,8 @@ const addPhoto = async (name) => { await fs.mkdir(UPLOADS, { recursive: true });
 export async function openColors(on = true) {
   if (!on) return (await Product.updateMany({ 'decor.kind': 'couleur' }, { $pull: { decor: { kind: 'couleur' } } })).modifiedCount;
   const ids = (await Product.find({ customizable: true, 'decor.kind': { $ne: 'couleur' } }).select('variants.color').lean()).filter((p) => new Set(p.variants.map((v) => v.color)).size === 1).map((p) => p._id);
+  // mugs blancs : leur photo est trop claire pour être repeinte, la photo vierge fournie la remplace dans les autres couleurs
+  await Product.updateMany({ _id: { $in: ids }, reference: { $in: ['MC24_DG', 'MC24_TS', 'MC24_C1', 'MC24_C8'] }, blank: { $in: [null, ''] } }, { blank: '/modeles/mug.webp' });
   return ids.length ? (await Product.updateMany({ _id: { $in: ids } }, { $push: { decor: WISH } })).modifiedCount : 0;
 }
 /** Au démarrage : met une base existante au niveau du site. Sans effet la fois suivante. */

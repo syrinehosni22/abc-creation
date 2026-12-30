@@ -146,7 +146,7 @@ function paleShape(img, art) {
     if (out < rim * 0.88 || bg < box.w * box.h * 0.1) continue; if (bg > box.w * box.h * 0.93) return null;
     // trou de l'anse ou de l'anneau : teinte du fond, enfermée, hors du corps de l'article
     const back = sum / bg, seen = new Uint8Array(M * M), tall = []; for (let x = a0; x <= a1; x++) { let n = 0; for (let y = b0; y <= b1; y++) n += mask[y * M + x]; tall.push(n); } const most = Math.max(...tall), body = tall.map((n, k) => (n > most * 0.86 ? k + a0 : -1)).filter((v) => v >= 0), l = body[0], r = body.at(-1);
-    const pure = (i) => mask[i] && !seen[i] && Math.abs(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) - back) < 4;
+    const pure = (i) => mask[i] && !seen[i] && Math.abs(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) - back) < (art === 'keyring' ? 8 : 4);
     for (let p = 0; p < M * M; p++) { if (!pure(p)) continue; const q = [p], all = [p]; seen[p] = 1; let cx = 0, cy = 0; while (q.length) { const i = q.pop(); cx += i % M; cy += (i / M) | 0; for (const k of [i - 1, i + 1, i - M, i + M]) if (k >= 0 && k < M * M && pure(k)) { seen[k] = 1; q.push(k); all.push(k); } }
       cx /= all.length; cy /= all.length; if (all.length > M * M * 0.002 && (['mug', 'tumbler', 'bottle'].includes(art) ? cx < l || cx > r : art === 'keyring' ? cy < b0 + (b1 - b0) * 0.45 : false)) for (const i of all) mask[i] = 0; }
     const s = smooth(mask); if (s.rough < 0.012) return s.at;
@@ -154,7 +154,7 @@ function paleShape(img, art) {
   return null;
 }
 /** Photos impossibles à repeindre proprement : la vraie photo est gardée, avec une note sur la couleur. */
-const KEEP = new Set([]);
+const KEEP = new Set(['E24105', 'NEWTON_PEND', 'N23058', 'AB0010', '19219', 'J-2015', 'J-2016', 'YOYO009', 'S24708', 'MU204_16GB', 'MU204_32GB', 'GSX', 'S24310', 'E15581S', 'XRL002', 'SS6512PC', '8020AV', 'ROLLUP', 'MC19_BC', 'MC19_CC', 'MC24_TL', '7M1A', 'SAC_MAR', 'BR01']);
 const CLOTHES = ['tee', 'polo', 'hoodie', 'vest', 'cap'];
 /** Vêtement porté : reteinter changerait aussi le reste de la tenue, la vraie photo est gardée. */
 function worn(s, q) { let n = 0; for (let y = q.y0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) { const i = y * M + x; if (s.tag[i] !== q.id) continue; const [r, g, b] = [s.d[i * 4], s.d[i * 4 + 1], s.d[i * 4 + 2]], h = hue(r, g, b), c = Math.max(r, g, b) - Math.min(r, g, b); if (h > 6 && h < 36 && c > 26 && c < 120 && lum(r, g, b) > 80) n++; } return n > q.n * 0.03; }
@@ -166,12 +166,15 @@ export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widt
     for (const q of s.list) found.push({ src, s, q, score: looks(s, q, t) });
   }
   const colors = new Map((p.variants || []).map((v) => [v.hex, v.color])), top = (list) => list.reduce((a, b) => (b.score > a.score + 0.04 ? b : a)), wish = colors.size > 0 && !colors.has(hex), best = found.length ? top(found) : null, free = () => { const taken = new Set(); for (const h2 of colors.keys()) if (h2 !== hex) { const x = top(found.map((y) => ({ ...y, score: looks(y.s, y.q, target(h2)) }))); if (x.score > 0.22) taken.add(x.q); } return found.filter((x) => !taken.has(x.q)); }; // un article déjà pris par une autre couleur n'est pas proposé deux fois
-  let pick = own && best ? best : best?.score > (wish && best.q.alone ? 0.6 : 0.22) ? best : found.some((x) => !x.q.alone) ? closest(free(), t) : null, plain = false; const seen = !!pick;
+  let pick = own && best ? best : best?.score > (wish ? 0.5 : 0.22) ? best : !wish && found.some((x) => !x.q.alone) ? closest(free(), t) : null, plain = false; const seen = !!pick;
   // aucune photo de cette couleur : la photo vierge de l'article, si elle existe, est repeinte
   if (!seen && !only && p.blank) { const s = await split(p.blank).catch(() => null); if (s?.list.length) { pick = { src: p.blank, s, q: s.list[0] }; plain = true; } }
   if (!pick && !first) return null;
   const natural = NATURAL.test(colors.get(hex) || ''), other = !seen && (plain || wish || colors.size > 1) && !natural;
-  const { src, s, q } = pick || found.find((x) => x.src === first.src), k = Math.max(s.img.width, s.img.height) / M, pad = 3, w = q.x1 - q.x0 + 1 + pad * 2, h = q.y1 - q.y0 + 1 + pad * 2, c = canvas(w * k, h * k), x = pen(c);
+  // l'article dans sa couleur d'origine sert de base ; si c'est une photo d'ambiance ou portée, une photo de l'article seul est préférée
+  const scenic = (x) => x.q.alone && x.q.n > x.s.box.w * x.s.box.h * 0.9, usual = found.find((x) => x.src === first?.src); let base0 = usual, moved = false;
+  if (!pick && wish && found.length) { const own0 = p.variants[0]?.hex, near0 = own0 && !NATURAL.test(p.variants[0].color) ? top(found.map((x) => ({ x, score: looks(x.s, x.q, target(own0)) }))) : null; if (near0?.score > 0.22) base0 = near0.x; const bad = (x) => scenic(x) || (CLOTHES.includes(p.art) && worn(x.s, x.q)); if (bad(base0)) { const better = found.find((x) => !bad(x)); if (better) { base0 = better; moved = true; } } }
+  const { src, s, q } = pick || base0, k = Math.max(s.img.width, s.img.height) / M, pad = 3, w = q.x1 - q.x0 + 1 + pad * 2, h = q.y1 - q.y0 + 1 + pad * 2, c = canvas(w * k, h * k), x = pen(c);
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(s.img, (s.box.x - q.x0 + pad) * k, (s.box.y - q.y0 + pad) * k, s.box.w * k, s.box.h * k);
   const near = (X, Y) => X >= 0 && Y >= 0 && X < M && Y < M && s.tag[Y * M + X] === q.id, gx = (X) => Math.floor(X / k) + q.x0 - pad, gy = (Y) => Math.floor(Y / k) + q.y0 - pad;
   if (!q.alone) {
@@ -187,7 +190,7 @@ export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widt
   const able = other && !KEEP.has(p.reference) && (p.art !== 'giftset' || plain || wish) && !(CLOTHES.includes(p.art) && worn(s, q)), white = () => { const f = q.alone && p.art !== 'mug' && paleShape(s.img, p.art); return !!f && repaint(c, (X, Y) => f((X + 0.5) / k + q.x0 - pad - 0.5, (Y + 0.5) / k + q.y0 - pad - 0.5), t, false, true); };
   const tint = other && (looks(s, q, t) > 0.6 || (able && !(q.alone && q.n > s.box.w * s.box.h * 0.9) && repaint(c, shape, t, p.art === 'giftset' && (plain ? [14, 28] : [5, 13]))) || (able && white()));
   const out = analyse(lay(c), flat); // repeint, l'article garde la même forme et le même cadre que sa photo d'origine
-  return { src, tint, other: other && !tint, long: flat && Math.max(w, h) > Math.min(w, h) * 3.2, key: `${src}|${q.id}|${tint ? '' : hex}`, ...out, ...(base && { mask: base.mask, n: base.n, edge: base.edge, base }) };
+  return { src, moved, tint, other: other && !tint, long: flat && Math.max(w, h) > Math.min(w, h) * 3.2, key: `${src}|${q.id}|${tint ? '' : hex}`, ...out, ...(base && { mask: base.mask, n: base.n, edge: base.edge, base }) };
 }); };
 
 /** Cherche le plus grand cadre de ce format posé sur le produit, de préférence sur la couleur choisie. Un format très allongé (stylo) peut aussi être tourné. */
@@ -228,7 +231,7 @@ export async function sceneOf(p, zone, hex) {
   const preset = BLANKS.find((b) => b.url === one.src)?.area;
   const put = (r) => ({ cx: X(r.cx), cy: Y(r.cy), w: r.w * big, rot: r.rot }); let r;
   if (preset && (p.photos?.length || !(zone.area?.w > 0)) && zone.key === p.zones[0].key) r = { cx: preset[0] * 4, cy: preset[1] * 4, w: Math.min(preset[2] * 4, preset[3] * 4 * ratio), rot: preset[4] || 0, skew: preset[5] || 0 };
-  else if (zone.area?.w > 0) r = { cx: zone.area.x * 4, cy: zone.area.y * 4, w: zone.area.w * 4, rot: zone.area.rot || 0, skew: zone.area.skew || 0 };
+  else if (zone.area?.w > 0 && !one.moved) r = { cx: zone.area.x * 4, cy: zone.area.y * 4, w: zone.area.w * 4, rot: zone.area.rot || 0, skew: zone.area.skew || 0 };
   else if (/^manche/.test(zone.key) && p.zones[0].key !== zone.key) { // manche : à l'échelle de la face, sur le côté du vêtement (la manche gauche est à droite sur la photo)
     const f = await auto(one.key, one, p.zones[0], hex); r = put({ cx: e.x + e.w * (/gauche/.test(zone.key) ? 0.88 : 0.12), cy: e.y + e.h * 0.27, w: (f.w / p.zones[0].widthCm) * zone.widthCm, rot: 0 });
   } else if (['tee', 'polo', 'hoodie'].includes(p.art)) { // vêtement : sur la poitrine, plus étroit s'il est porté
