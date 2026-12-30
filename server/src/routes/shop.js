@@ -105,7 +105,7 @@ shop.post('/contact', slow, async (req, res) => {
 });
 
 /* ---------- Images importées ---------- */
-export const UPLOADS = fileURLToPath(new URL('../../uploads', import.meta.url));
+export const UPLOADS = process.env.UPLOADS_DIR || fileURLToPath(new URL('../../uploads', import.meta.url));
 const EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' };
 const magic = (b) => (b.subarray(0, 4).toString('hex') === '89504e47' ? 'image/png' : b.subarray(0, 3).toString('hex') === 'ffd8ff' ? 'image/jpeg' : b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : null);
 export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 1 } });
