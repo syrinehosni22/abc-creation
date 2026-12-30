@@ -1,4 +1,5 @@
 // Traduit un produit du catalogue SBCD vers le format ABC Creation. Fonctions pures, sans réseau ni base.
+import { kindOf, setZones } from './kinds.js';
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', ccedil: 'ç', ocirc: 'ô', rsquo: '’', lsquo: '‘', hellip: '…', ndash: '–', mdash: '—', times: '×' };
 const decode = (s) => s.replace(/&#x([\da-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&(\w+);/g, (m, e) => ENT[e] ?? m);
 /** HTML vers texte simple, en gardant les retours à la ligne. */
@@ -39,10 +40,10 @@ export function mapProduct(p, zones) {
   const text = toText(p.description), t = plain(title), brand = BRANDS.includes(c);
   const art = /coffrets vides/.test(c) ? 'box' : NAMES.find(([rx]) => rx.test(t))?.[1] || (/coffret/.test(c) && 'giftset') || ARTS.find(([rx]) => rx.test(c))?.[1] || 'box';
   const textile = ['tee', 'polo', 'hoodie', 'cap', 'apron', 'tote', 'backpack', 'sportbag', 'laptopbag'].includes(art) || c === 'textile', colors = colorsOf(text), sizes = ['tee', 'polo', 'hoodie'].includes(art) ? ['S', 'M', 'L', 'XL', '2XL'] : ['Unique'];
-  const customizable = art !== 'box' && !brand;
+  const kind = art === 'box' && !brand ? kindOf({ name: title, description: text }) : null, customizable = (art !== 'box' && !brand) || !!kind;
   return {
-    supplier: 'sbcd', supplierId: String(p.id), reference, name: title, slug: slug(`${title}-${reference}`), description: text.slice(0, 4000), material: field(text, 'Matière').slice(0, 80), art, customizable,
-    zones: customizable ? zones[art] : [], techniques: customizable ? techniquesOf(text, textile).flatMap((t) => (t === 'uv' ? ['uv', 'uv-dtf'] : t)) : [], price: 0, active: false, allowBackorder: true, isNew: (p.tags || []).some((x) => /nouvelle collection/i.test(x.name)),
+    supplier: 'sbcd', supplierId: String(p.id), reference, name: title, slug: slug(`${title}-${reference}`), description: text.slice(0, 4000), material: field(text, 'Matière').slice(0, 80), art: kind?.art || art, customizable,
+    zones: kind ? kind.zones : customizable ? setZones(reference) || zones[art] : [], techniques: kind ? kind.techniques : customizable ? techniquesOf(text, textile).flatMap((t) => (t === 'uv' ? ['uv', 'uv-dtf'] : t)) : [], price: 0, active: false, allowBackorder: true, isNew: (p.tags || []).some((x) => /nouvelle collection/i.test(x.name)),
     variants: (colors.length ? colors : [{ color: 'Standard', hex: '#ffffff' }]).flatMap((v) => sizes.map((size) => ({ ...v, size, available: 0, reserved: 0, minStock: 0 }))),
     categorySourceId: p.categories?.[0]?.id, images: (p.images || []).map((i) => i.src),
   };

@@ -4,7 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import { Design, Order, Quote, User } from '../models/index.js';
 import { identify, publicUser, sign, signedIn } from '../services/auth.js';
 import { addressOf, fail, id, isEmail, num, sha, str, token } from '../services/util.js';
-import { cleanPreviews, cleanZones } from '../services/orders.js';
+import { cleanPreviews, cleanDecor, cleanZones } from '../services/orders.js';
 import { Product } from '../models/index.js';
 import { client, mail } from '../services/mail.js';
 
@@ -60,7 +60,7 @@ account.get('/designs', async (req, res) => res.json(await Design.find({ user: r
 async function designBody(b) {
   const p = await Product.findOne({ _id: id(b.product), customizable: true }).lean();
   if (!p) fail(404, 'Produit introuvable.');
-  return { product: p._id, name: str(b.name, 80) || p.name, color: str(b.color, 60), option: str(b.option, 60), technique: str(b.technique, 40), sizes: Object.fromEntries(Object.entries(b.sizes || {}).slice(0, 20).map(([k, n]) => [str(k, 20).replace(/[.$]/g, ''), num(n)])), zones: cleanZones(b.zones, p), previews: cleanPreviews(b.previews, p) };
+  return { product: p._id, name: str(b.name, 80) || p.name, color: str(b.color, 60), option: str(b.option, 60), technique: str(b.technique, 40), decor: cleanDecor(b.decor, p), sizes: Object.fromEntries(Object.entries(b.sizes || {}).slice(0, 20).map(([k, n]) => [str(k, 20).replace(/[.$]/g, ''), num(n)])), zones: cleanZones(b.zones, p), previews: cleanPreviews(b.previews, p) };
 }
 account.post('/designs', async (req, res) => {
   if (await Design.countDocuments({ user: req.user._id }) >= 100) fail(409, 'Vous avez atteint la limite de 100 designs.');

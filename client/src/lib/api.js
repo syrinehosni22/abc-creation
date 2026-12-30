@@ -8,7 +8,7 @@ let token = DEMO ? null : store.get(KEY);
 export const setToken = (t) => { token = t; if (!DEMO) store.set(KEY, t); };
 export const hasToken = () => !!token;
 /** Adresse complète d'un fichier hébergé par le serveur. */
-export const asset = (u) => (u?.startsWith('/uploads/') ? API + u : u);
+export const asset = (u) => (u?.startsWith('/uploads/') ? API + u : u?.startsWith('/modeles/') ? import.meta.env.BASE_URL + u.slice(1) : u);
 
 const demo = DEMO ? import('./demo.js') : null;
 async function send(method, path, body) {

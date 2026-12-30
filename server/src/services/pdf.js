@@ -36,7 +36,7 @@ function page(pdf, kind, d, s) {
   pdf.fillColor('#222');
   for (const i of d.items) {
     const sizes = Object.entries(i.sizes instanceof Map ? Object.fromEntries(i.sizes) : i.sizes || {}).map(([k, n]) => `${k} x${n}`).join(', ');
-    row([`${i.name} (${i.reference})\n${[i.color, sizes, i.option, i.customized && `personnalisé ${i.technique}`].filter(Boolean).join(' - ')}`, String(i.qty), dt(i.unit), dt(i.total)]);
+    row([`${i.name} (${i.reference})\n${[i.color, sizes, i.option, i.finish, i.customized && `personnalisé ${i.technique}`].filter(Boolean).join(' - ')}`, String(i.qty), dt(i.unit), dt(i.total)]);
     pdf.moveTo(48, y - 4).lineTo(547, y - 4).lineWidth(0.5).stroke('#dde1ea');
   }
   const t = d.totals || {}; y += 6; if (y > 600) { pdf.addPage(); y = 60; }

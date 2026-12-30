@@ -5,12 +5,12 @@ import { lineQty } from '../lib/domain.js';
 import { useAction, useLoad, useShop } from '../lib/store.jsx';
 import { Empty, Failed, Field, Icon, Loading, Picture, Qty } from '../components/ui.jsx';
 
-export const payload = (cart) => cart.map(({ product, name, color, sizes, option, technique, zones, previews }) => ({ product, name, color, sizes, option, technique, zones, previews }));
+export const payload = (cart) => cart.map(({ product, name, color, sizes, option, technique, decor, zones, previews }) => ({ product, name, color, sizes, option, technique, decor, zones, previews }));
 const light = (cart) => payload(cart).map(({ previews, ...l }) => l);
-export const LineText = ({ l }) => { const { settings } = useShop(); return <><small>{[l.color, l.option].filter(Boolean).join(', ')}</small>{Object.keys(l.zones || {}).length > 0 && <small className="mark">Personnalisé{l.technique && `, ${settings?.techniques.find((t) => t.key === l.technique)?.label || l.technique}`}</small>}</>; };
+export const LineText = ({ l }) => { const { settings } = useShop(); return <><small>{[l.color, l.option, l.finish].filter(Boolean).join(', ')}</small>{Object.keys(l.zones || {}).length > 0 && <small className="mark">Personnalisé{l.technique && `, ${settings?.techniques.find((t) => t.key === l.technique)?.label || l.technique}`}</small>}</>; };
 export function useCartPrice(shipping, promoCode) {
   const { cart } = useShop();
-  return useLoad(() => (cart.length ? api.post('/cart/price', { lines: light(cart), shipping, promoCode }) : Promise.resolve(null)), [JSON.stringify(cart.map((l) => [l.key, l.sizes, l.zones, l.option, l.technique, l.color])), shipping, promoCode]);
+  return useLoad(() => (cart.length ? api.post('/cart/price', { lines: light(cart), shipping, promoCode }) : Promise.resolve(null)), [JSON.stringify(cart.map((l) => [l.key, l.sizes, l.zones, l.option, l.technique, l.color, l.decor])), shipping, promoCode]);
 }
 const Totals = ({ t }) => <dl className="totals"><dt>Sous-total</dt><dd>{dt(t.subtotal)}</dd>{t.promoDiscount > 0 && <><dt>Code promo</dt><dd>-{dt(t.promoDiscount)}</dd></>}<dt>Livraison</dt><dd>{t.shipping ? dt(t.shipping) : 'Offerte'}</dd><dt className="grand">Total TTC</dt><dd className="grand">{dt(t.total)}</dd></dl>;
 

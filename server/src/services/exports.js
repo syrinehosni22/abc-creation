@@ -25,9 +25,9 @@ const BUILD = {
     const list = await findOrders(q);
     const head = ['Numéro', 'Date', 'Statut', 'Paiement', 'Mode de paiement', 'Client', 'E-mail', 'Téléphone', 'Entreprise', 'Matricule fiscal', 'Articles', 'Quantité', 'Sous-total', 'Remise', 'Livraison', 'Total HT', 'TVA', 'Total TTC', 'Avance demandée', 'Payé', 'Solde', 'Mode de livraison', 'Adresse', 'Code promo', 'Facture', 'Note'];
     const rows = list.map((o) => [o.number, o.createdAt, STATUSES[o.status], PAYMENT_STATUSES[paymentStatus(o)], PLAN[o.paymentPlan], full(o.customer), o.customer.email, o.customer.phone, o.customer.company, o.customer.taxId,
-      o.items.map((i) => `${i.name} (${i.color}, ${sizes(i)}${i.option ? `, ${i.option}` : ''}${i.customized ? `, personnalisé ${i.technique}` : ''})`).join(' | '), o.items.reduce((s, i) => s + i.qty, 0),
+      o.items.map((i) => `${i.name} (${i.color}, ${sizes(i)}${i.option ? `, ${i.option}` : ''}${i.finish ? `, ${i.finish}` : ''}${i.customized ? `, personnalisé ${i.technique}` : ''})`).join(' | '), o.items.reduce((s, i) => s + i.qty, 0),
       o.totals.subtotal, o.totals.promoDiscount, o.totals.shipping, o.totals.ht, o.totals.vat, o.totals.total, o.totals.deposit, paidOf(o), balanceOf(o), o.shippingMode === 'pickup' ? 'Retrait' : 'Domicile', addr(o.shippingAddress), o.promoCode, o.invoiceNumber, o.note]);
-    const detail = list.flatMap((o) => o.items.map((i) => [o.number, o.createdAt, i.reference, i.name, i.category, i.color, sizes(i), i.option, i.customized ? 'Oui' : 'Non', i.technique, i.qty, i.unit, i.total]));
+    const detail = list.flatMap((o) => o.items.map((i) => [o.number, o.createdAt, i.reference, i.name, i.category, i.color, sizes(i), [i.option, i.finish].filter(Boolean).join(', '), i.customized ? 'Oui' : 'Non', i.technique, i.qty, i.unit, i.total]));
     return [{ name: 'Commandes', head, rows }, { name: 'Articles', head: ['Commande', 'Date', 'Référence', 'Article', 'Catégorie', 'Couleur', 'Tailles', 'Option', 'Personnalisé', 'Technique', 'Quantité', 'Prix unitaire', 'Total'], rows: detail }];
   },
   async products() {

@@ -125,13 +125,16 @@ admin.get('/products', async (req, res) => res.json((await Product.find(req.quer
 admin.get('/products/:id', async (req, res) => res.json(await Product.findById(id(req.params.id)).lean() || fail(404, 'Produit introuvable.')));
 const list = (v) => (Array.isArray(v) ? v : []);
 /** Photo et cadre choisis pour une zone d'impression. Le cadre est en % de l'article affiché seul ; sans photo du produit, il ne sert plus. */
-const place = (z, photos) => { if (!list(photos).length) return {}; const at = (v, lo, hi) => Math.min(hi, Math.max(lo, num(v))), a = z.area; return { ...(z.photo && list(photos).includes(z.photo) && { photo: str(z.photo) }), ...(num(a?.w) > 0 && { area: { x: at(a.x, 0, 100), y: at(a.y, 0, 100), w: at(a.w, 1, 100), rot: at(a.rot, -180, 180) } }) }; };
+const place = (z, photos) => { if (!list(photos).length) return {}; const at = (v, lo, hi) => Math.min(hi, Math.max(lo, num(v))), a = z.area; return { ...(z.photo && list(photos).includes(z.photo) && { photo: str(z.photo) }), ...(num(a?.w) > 0 && { area: { x: at(a.x, 0, 100), y: at(a.y, 0, 100), w: at(a.w, 1, 100), rot: at(a.rot, -180, 180), ...(num(a.skew) && { skew: at(a.skew, -60, 60) }) } }) }; };
+const PIC = /^\/(uploads|modeles)\/[\w.-]+$/, HEX = /^#[\da-f]{6}$/i;
+/** Finitions proposées au client : ruban ou nœud, avec leurs couleurs et leur supplément. */
+const decor = (l) => { const seen = new Set(); return list(l).map((d) => ({ key: slugify(d.key || d.label), label: str(d.label, 40), kind: d.kind === 'ruban' ? 'ruban' : 'noeud', extra: Math.max(0, num(d.extra)), colors: list(d.colors).map((c) => ({ name: str(c.name, 40), hex: HEX.test(c.hex) ? c.hex : '#d7263d' })).filter((c) => c.name).slice(0, 20), ...(num(d.area?.w) > 0 && { area: { x: Math.min(100, Math.max(0, num(d.area.x))), y: Math.min(100, Math.max(0, num(d.area.y))), w: Math.min(100, Math.max(5, num(d.area.w))), rot: num(d.area.rot) } }) })).filter((d) => d.key && d.colors.length && !seen.has(d.key) && seen.add(d.key)).slice(0, 6); };
 function productBody(b) {
   const p = {
     name: str(b.name, 120), slug: slugify(b.slug || b.name), reference: str(b.reference, 40), description: str(b.description, 4000), material: str(b.material, 80), leadTime: str(b.leadTime, 80), category: b.category ? id(b.category?._id || b.category) : null,
     art: str(b.art, 30), photos: list(b.photos).map((x) => str(x)).filter((x) => /^\/uploads\/[\w.-]+$/.test(x)), price: num(b.price, -1), promoPrice: b.promoPrice ? num(b.promoPrice) : null, promoEnds: b.promoEnds ? new Date(b.promoEnds) : null, cost: Math.max(0, num(b.cost)),
     tiers: list(b.tiers).map((t) => ({ qty: num(t.qty), discountPct: Math.min(90, num(t.discountPct)) })).filter((t) => t.qty > 1 && t.discountPct > 0), optionName: str(b.optionName, 40), options: list(b.options).map((o) => ({ label: str(o.label, 60), extra: num(o.extra) })).filter((o) => o.label),
-    quoteOnly: !!b.quoteOnly, maxDirectQty: Math.max(1, num(b.maxDirectQty, 100)), customizable: !!b.customizable, zones: list(b.zones).map((z) => ({ key: slugify(z.key || z.label), label: str(z.label, 40), widthCm: num(z.widthCm), heightCm: num(z.heightCm), ...place(z, b.photos) })).filter((z) => z.key && z.widthCm > 0 && z.heightCm > 0),
+    blank: PIC.test(b.blank) ? b.blank : '', decor: decor(b.decor), quoteOnly: !!b.quoteOnly, maxDirectQty: Math.max(1, num(b.maxDirectQty, 100)), customizable: !!b.customizable, zones: list(b.zones).map((z) => ({ key: slugify(z.key || z.label), label: str(z.label, 40), widthCm: num(z.widthCm), heightCm: num(z.heightCm), ...place(z, b.photos) })).filter((z) => z.key && z.widthCm > 0 && z.heightCm > 0).map((z, i, l) => { const n = l.slice(0, i).filter((x) => x.key === z.key).length; return n ? { ...z, key: `${z.key}-${n + 1}` } : z; }),
     techniques: list(b.techniques).map((t) => str(t, 40)), depositRate: b.depositRate === '' || b.depositRate == null ? null : Math.min(100, Math.max(MIN_DEPOSIT, num(b.depositRate))), allowBackorder: !!b.allowBackorder, active: !!b.active, featured: !!b.featured, isNew: !!b.isNew, seoTitle: str(b.seoTitle, 120), seoDescription: str(b.seoDescription, 320),
   };
   if (!p.name || !p.reference || p.price < 0) fail(400, 'Le nom, la référence et le prix sont obligatoires.');
@@ -139,7 +142,7 @@ function productBody(b) {
   if (p.customizable && (!p.zones.length || !p.techniques.length)) fail(400, 'Un produit personnalisable exige au moins une zone et une technique.');
   return p;
 }
-const cleanVariants = (vs) => { const seen = new Set(); return list(vs).map((v) => ({ _id: v._id, color: str(v.color, 60), hex: /^#[\da-f]{6}$/i.test(v.hex) ? v.hex : '#ffffff', size: str(v.size, 20).replace(/[.$]/g, '') || 'Unique', extra: num(v.extra), minStock: Math.max(0, num(v.minStock)) })).filter((v) => v.color && !seen.has(v.color + v.size) && seen.add(v.color + v.size)); };
+const cleanVariants = (vs) => { const seen = new Set(); return list(vs).map((v) => ({ _id: v._id, color: str(v.color, 60), hex: /^#[\da-f]{6}$/i.test(v.hex) ? v.hex : '#ffffff', size: str(v.size, 20).replace(/[.$]/g, '') || 'Unique', extra: num(v.extra), photo: PIC.test(v.photo) ? v.photo : '', minStock: Math.max(0, num(v.minStock)) })).filter((v) => v.color && !seen.has(v.color + v.size) && seen.add(v.color + v.size)); };
 admin.post('/products', only, async (req, res) => {
   const variants = cleanVariants(req.body.variants).map(({ _id, ...v }) => v); if (!variants.length) fail(400, 'Ajoutez au moins une variante.');
   res.status(201).json(await Product.create({ ...productBody(req.body), variants }));
@@ -149,7 +152,7 @@ admin.put('/products/:id', only, async (req, res) => {
   if (!wanted.length) fail(400, 'Ajoutez au moins une variante.');
   for (const v of [...p.variants]) if (!wanted.some((w) => String(w._id) === String(v._id))) { if (v.available || v.reserved) fail(409, `La variante ${v.color} ${v.size} a encore du stock. Videz-la avant de la supprimer.`); v.deleteOne(); }
   // le stock ne change que par un mouvement tracé, jamais ici
-  for (const w of wanted) { const v = w._id && p.variants.id(w._id); if (v) { v.color = w.color; v.hex = w.hex; v.size = w.size; v.extra = w.extra; v.minStock = w.minStock; } else { const { _id, ...n } = w; p.variants.push(n); } }
+  for (const w of wanted) { const v = w._id && p.variants.id(w._id); if (v) { v.color = w.color; v.hex = w.hex; v.size = w.size; v.extra = w.extra; v.photo = w.photo; v.minStock = w.minStock; } else { const { _id, ...n } = w; p.variants.push(n); } }
   p.set(body); await p.save(); res.json(p);
 });
 const READY = { $or: [{ price: { $gt: 0 } }, { quoteOnly: true }] };

@@ -1,6 +1,7 @@
 import { Product, Settings, getSettings } from '../models/index.js';
 import { MIN_DEPOSIT } from '../domain.js';
 import { settings as defaults } from '../seed-data.js';
+import { SET_REFERENCES, kindOf, setZones } from '../suppliers/kinds.js';
 
 /** Au démarrage : met une base existante au niveau du site. Sans effet la fois suivante. */
 export async function setup() {
@@ -10,6 +11,16 @@ export async function setup() {
   if (!s.upgrades?.includes('uv-dtf')) {
     if (!s.techniques.some((t) => t.key === 'uv-dtf')) await Settings.updateOne({ _id: 'main', 'techniques.key': { $ne: 'uv-dtf' } }, { $push: { techniques: defaults.techniques.find((t) => t.key === 'uv-dtf') } });
     await Product.updateMany({ customizable: true, techniques: 'uv' }, { $addToSet: { techniques: 'uv-dtf' } }); await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'uv-dtf' } });
+  }
+  // Personnalisation de tout le catalogue, une seule fois. Une zone déjà réglée à la main n'est jamais remplacée.
+  if (!s.upgrades?.includes('zones-objets')) {
+    const known = new Set((await getSettings()).techniques.map((t) => t.key)); let opened = 0, sets = 0;
+    for (const p of await Product.find({ supplier: 'sbcd', customizable: false, art: 'box' }).select('name description').lean()) {
+      const k = kindOf(p), techniques = k?.techniques.filter((t) => known.has(t)); if (!techniques?.length) continue;
+      await Product.updateOne({ _id: p._id }, { art: k.art, zones: k.zones, techniques, customizable: true }); opened++;
+    }
+    for (const p of await Product.find({ supplier: 'sbcd', reference: { $in: SET_REFERENCES }, customizable: true }).select('reference zones').lean()) if (p.zones.length === 1 && !(p.zones[0].area?.w > 0)) { await Product.updateOne({ _id: p._id }, { zones: setZones(p.reference) }); sets++; }
+    await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'zones-objets' } }); if (opened || sets) console.log(`Personnalisation : ${opened} article(s) ouvert(s), ${sets} coffret(s) avec une zone par objet.`);
   }
   if (s.depositRate < MIN_DEPOSIT) await Settings.updateOne({ _id: 'main' }, { depositRate: MIN_DEPOSIT });
 }
