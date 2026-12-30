@@ -69,9 +69,9 @@ export const SET_REFERENCES = Object.keys(SETS);
 
 // Photos difficiles (article porté, photo d'ambiance, plusieurs articles) : cadre de la première zone relevé à l'œil. x y largeur rotation, en %.
 const SPOTS = {
-  HA0293B: '52 50 20', UN315W: '49 65 17', UN315: '45 66 18', UN317: '53 62 22', NEWTON_PEND: '38 86 13', 'J-2016': '65 62 34', KA7020: '37 23 13', BB018: '47 41 18', BG_TRIO: '34 58 12', '2127_REC': '42 35 40 12', '2127_RON': '43 53 35', PARESOLEIL1: '51 39 46 5',
+  HA0293B: '52 50 20', UN315W: '49 65 17', UN315: '45 66 18', UN317: '53 62 22', NEWTON_PEND: '38 86 13', 'J-2016': '65 62 34', KA7020: '37 23 13', BB018: '31 59 18', BG_TRIO: '34 58 12', '2127_REC': '46 42 24 10', '2127_RON': '43 53 35', PARESOLEIL1: '51 39 46 5',
   CASQ5P_24: '47 29 24', CASQ6P_24: '46 29 24', DOUDOUNE: '63 47 12', GILET: '59 47 14', '145G_VF': '61 59 24', '1374_PM': '38 28 22', PARA_2020: '43 35 22', MED_19: '50 87 11', SAC_MAR: '50 63 15', CART_ORD4: '37 67 26 -5', FS230011: '74 58 13 -20', S24313: '47 54 16 38', WD0002: '49 67 20', PORTE_NOM: '47 59 26 2',
-  R5001: '62 45 10 15', 9103: '45 48 26 8', XRL006: '84 40 14', XRL007: '30 35 10', UE3190: '43 41 20', '162C18': '41 60 22 -2', MU971_32GB: '38 53 34 -12', MU971_16GB: '38 53 34 -12', AQ0009B_32GB: '43 47 18 -38', AE0146: '49 46 28', XVT1: '47 64 56', XM_G5: '49 67 38', S10W: '49 60 38', BS30A: '50 55 42',
+  R5001: '62 45 10 15', 9103: '45 48 26 8', XRL006: '84 40 14', XRL007: '30 35 10', UE3190: '43 41 20', '162C18': '41 60 22 -2', MU971_32GB: '38 53 34 -12', MU971_16GB: '38 53 34 -12', AQ0009B_32GB: '43 47 18 -38', AE0146: '49 46 28', XVT1: '47 64 56', XM_G5: '49 67 38', S10W: '49 60 38', BS30A: '50 62 24',
   J022: '50 64 18', J013W: '51 64 22', J006AROMA: '46 48 14', J041: '39 77 18', MP202: '53 37 13 -72',
 };
 export const spotOf = (reference) => { if (!SPOTS[reference]) return null; const [x, y, w, rot = 0] = SPOTS[reference].split(' ').map(Number); return { x, y, w, rot }; };
