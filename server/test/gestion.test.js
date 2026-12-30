@@ -10,6 +10,7 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 process.env.CLIENT_DIST = await fs.mkdtemp(path.join(os.tmpdir(), 'abc-dist-'));
 await fs.writeFile(path.join(process.env.CLIENT_DIST, 'index.html'), '<!DOCTYPE html><html><head><title>x</title>\n<meta name="description" content="x">\n</head><body><div id="root"></div></body></html>');
+process.env.UPLOADS_DIR = process.env.CLIENT_DIST;
 const { app } = await import('../src/app.js');
 const { Category, Notification, Order, Product, Settings, User } = await import('../src/models/index.js');
 const { cancelUnpaid } = await import('../src/services/orders.js');
@@ -124,4 +125,9 @@ test('finitions : prix, choix vérifié, commande et photo par couleur', async (
   const v = r.variants[0], line = { product: mug._id, color: v.color, sizes: { [v.size]: 2 } }, total = async (decor) => (await api('POST', '/cart/price', { lines: [{ ...line, decor }] })).body.totals.subtotal, plain = await total({});
   assert.equal(await total({ noeud: 'Rouge' }), plain + 3); assert.equal(await total({ noeud: 'Violet', autre: 'x' }), plain, 'choix inconnu ignoré');
   const o = await make('delivery', [{ ...line, decor: { noeud: 'Rouge' } }]); const i = (await Order.findById(o.id)).items[0]; assert.equal(i.finish, 'Nœud rouge'); assert.deepEqual(i.decor, { noeud: 'Rouge' });
+});
+test('photo du coffret noir : ajoutée une fois à son article, cadres réglés à la main gardés', async () => {
+  const { setZones } = await import('../src/suppliers/kinds.js'), base = { supplier: 'sbcd', name: 'Coffret OWS', slug: 'ows', reference: 'NP05_OWS', category: tee.category, price: 10, active: true, art: 'giftset', customizable: true, techniques: ['uv'], photos: ['/uploads/a.jpg'], variants: [{ color: 'Standard' }] }, again = async (zones) => { await Product.deleteMany({ reference: 'NP05_OWS' }); await Product.create({ ...base, zones }); await Settings.updateOne({ _id: 'main' }, { $pull: { upgrades: 'coffret-noir' } }); await setup(); return Product.findOne({ reference: 'NP05_OWS' }).lean(); };
+  let p = await again(setZones('NP05_OWS')); assert.deepEqual(p.photos, ['/uploads/coffret-noir.webp', '/uploads/a.jpg']); assert.deepEqual(p.zones.map((z) => z.key), ['face', 'stylo', 'batterie', 'ecouteurs']); await fs.access(path.join(process.env.UPLOADS_DIR, 'coffret-noir.webp'));
+  const mine = setZones('NP05_OWS'); mine[0].area.x = 5; p = await again(mine); assert.deepEqual(p.photos, ['/uploads/a.jpg']); assert.equal(p.zones[0].area.x, 5); await Product.deleteMany({ supplier: 'sbcd' });
 });

@@ -62,6 +62,9 @@ const SETS = {
   '7M1A': 'sousmain 78 55 20 12', M7LF1A: 'sousmain 23 62 16 10', SET8700: 'carnet 35 45 22 14;stylo 72 57 13 -38', SET8957_S: 'carnet 32.5 50 34;cles 80 30 9 10;stylo 83 62 22 -71', SET8957_R: 'carnet 32 50 34;rond 79 30.5 11;stylo 80.5 62 22 -71', SET5723: 'carnet 25 50 30 2;stylo 65 62 20 -72', 1301090: 'carnet 16.5 49 13;bloc 78 34.5 17;cartes 79.5 72 17;stylo 58 53 16 -90', '18030_4P': 'carnet 26 51 28;cartes 77 41.5 26 -90;platine 72 73.5 11;stylo 58.5 61 18 -90', 2393: 'carnet 23 48.5 29;stylo 86 57 26 -90',
   X7755: 'coffret 44 40.5 30 3', 231028: 'carnet 42 43 27 -19;stylo 78 40 18 66', SET230308: 'carnet 29.5 72 13;bague 71.5 75 12', SET8717: 'carnet 34.5 67.5 27;stylo 74 48.5 22 -90', SET5215: 'carnet 34.5 50 32;stylo 72 55 24 -90', SET8725: 'bandeau 43.5 44.5 30 -9;stylo 73 40 18 63', SET8964: 'carnet 37 48.5 33;stylo 73 63.5 16 -90', NK2304_ST: 'carnet 27.5 49.5 31;stylo 80.5 51.5 22 -90', SET3915: 'carnet 40 64 35;stylo 80.5 62 22 -90', '22D08/ST': 'carnet 47 45 24 -9;stylo 72 44 20 63', OP01: 'bandeau 49 88 22', MU678_32GB: 'usb 63 63.5 26 28;coffret 49.5 29 34',
 };
+/** Coffret noir photographié ouvert : cadres propres à cette photo. */
+export const BLACK_SET = { reference: 'NP05_OWS', photo: 'coffret-noir.webp', spec: 'carnet 22.5 47 19;stylo 57.1 34 22 -90;batterie 73.2 40.5 13;ecouteurs 70.5 67 15' };
+export const blackSetZones = () => read('', BLACK_SET.spec);
 const read = (reference, spec) => spec.split(';').map((s, i) => { const [what, x, y, w, rot = 0] = s.split(' '), [label, widthCm, heightCm] = ITEMS[what]; return { key: i ? what : 'face', label, widthCm, heightCm, area: { x: +x, y: +y, w: +w, rot: +rot } }; });
 /** Zones d'un coffret connu, une par objet. La première garde la clé « face » : les visuels déjà enregistrés restent valables. */
 export const setZones = (reference) => (SETS[reference] ? read(reference, SETS[reference]) : null);

@@ -9,6 +9,7 @@ export const BLANKS = [
   { url: '/modeles/gourde.webp', label: 'Gourde, bouchon bambou', art: 'bottle', area: [50, 58, 21, 46] }, { url: '/modeles/mug.webp', label: 'Mug', art: 'mug', area: [35, 54, 46, 50] },
   { url: '/modeles/stylo.webp', label: 'Stylo métal', art: 'pen', area: [39, 55, 32, 6, -29] }, { url: '/modeles/carnet.webp', label: 'Carnet à élastique', art: 'notebook', area: [42.7, 44.4, 33, 46, -19, 14] },
   { url: '/modeles/batterie.webp', label: 'Batterie à écran', art: 'powerbank', area: [44, 56, 27, 46, 19, 19] }, { url: '/modeles/ecouteurs.webp', label: 'Écouteurs', art: 'earbuds', area: [53, 33, 36, 18, -14, 4] },
+  { url: '/modeles/coffret.webp', label: 'Coffret carnet, stylo, batterie, écouteurs', art: 'giftset', zones: [['face', 'Carnet', 9, 12, 22.5, 47, 19], ['stylo', 'Stylo', 5, 0.7, 57.1, 34, 22, -90], ['batterie', 'Batterie', 5, 7, 73.2, 40.5, 13], ['ecouteurs', 'Écouteurs', 4, 2, 70.5, 67, 15]].map(([key, label, widthCm, heightCm, x, y, w, rot = 0]) => ({ key, label, widthCm, heightCm, area: { x, y, w, rot } })) },
 ];
 const N = 160, cache = new Map();
 /** Calcule une seule fois ; en cas d'erreur, un nouvel essai reste possible. */
@@ -104,7 +105,7 @@ function closest(found, t) {
 /** Repeint la matière principale d'un article dans une autre couleur. Les ombres, les reflets et la texture sont gardés ; le métal, le bois et les écrans d'une autre teinte ne changent pas.
  *  Rend false si l'article n'a pas de matière dominante, ou s'il est blanc sur fond blanc : le résultat serait faux. */
 const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
-function repaint(c, inside, t) {
+function repaint(c, inside, t, box) {
   const x = pen(c), im = x.getImageData(0, 0, c.width, c.height), d = im.data, W = c.width, H = c.height, step = Math.max(1, Math.round(Math.sqrt((W * H) / 60000))), bins = new Map(); let all = 0;
   for (let Y = 0; Y < H; Y += step) for (let X = 0; X < W; X += step) { if (!inside(X, Y)) continue; const i = (Y * W + X) * 4, r = d[i], g = d[i + 1], b = d[i + 2], ch = Math.max(r, g, b) - Math.min(r, g, b), l = lum(r, g, b), k = ch < 30 ? (l < 105 ? 'dark' : l < 200 ? 'mid' : 'light') : Math.round(hue(r, g, b) / 30) % 12, o = bins.get(k) || []; o.push([l, hue(r, g, b), ch]); bins.set(k, o); all++; }
   if (!all) return false; const [kind, list] = [...bins].sort((a, b) => b[1].length - a[1].length)[0]; if (list.length < all * 0.34) return false;
@@ -113,6 +114,7 @@ function repaint(c, inside, t) {
   const w = new Float32Array(W * H);
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { if (!inside(X, Y)) continue; const n = Y * W + X, i = n * 4, r = d[i], g = d[i + 1], b = d[i + 2], ch = Math.max(r, g, b) - Math.min(r, g, b), l = lum(r, g, b);
     w[n] = flat ? (1 - ramp(ch, 22, 46)) * (kind === 'dark' ? 1 - ramp(l, Math.max(95, mid + 52), Math.max(150, mid + 110)) : kind === 'mid' ? 1 - ramp(Math.abs(l - mid), 55, 95) : ramp(l, mid - 105, mid - 50)) : (1 - ramp(Math.abs(((hue(r, g, b) - hu + 540) % 360) - 180), 20, 42)) * ramp(ch, 12, 34); }
+  if (box) for (let i = 0; i < w.length; i++) if (w[i]) w[i] *= ramp(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), 14, 28); // coffret : le fond noir de la boîte reste noir
   for (let Y = 1; Y < H - 1; Y++) for (let X = 1; X < W - 1; X++) { const n = Y * W + X, m = (w[n] * 2 + w[n - 1] + w[n + 1] + w[n - W] + w[n + W]) / 6; if (m < 0.02) continue; const i = n * 4, l = lum(d[i], d[i + 1], d[i + 2]);
     const f = kind === 'dark' ? (l <= ref ? 0.5 + 0.5 * ramp(l, low * 0.6, ref) : 1 + (l - ref) / 190) : l / ref; // un noir mat garde son modelé une fois éclairci
     for (let k = 0; k < 3; k++) { const v = Math.max(18, Math.min(232, t.v[k])), o = f <= 1 ? v * f : v + (255 - v) * Math.min(0.8, (f - 1) * 0.7); d[i + k] = d[i + k] * (1 - m) + o * m; } }
@@ -147,7 +149,7 @@ export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widt
   }
   const lay = (src) => { if (!(flat && h > w * 1.6)) return src; const o = canvas(src.height, src.width), y = pen(o); y.translate(0, src.width); y.rotate(-Math.PI / 2); y.drawImage(src, 0, 0); return o; };
   let base = null; if (other) { const o = canvas(c.width, c.height); pen(o).drawImage(c, 0, 0); base = analyse(lay(o), flat); }
-  const tint = other && (looks(s, q, t) > 0.5 || (p.art !== 'giftset' && !(q.alone && q.n > s.box.w * s.box.h * 0.9) && !(CLOTHES.includes(p.art) && worn(s, q)) && repaint(c, (X, Y) => near(gx(X), gy(Y)), t)));
+  const tint = other && (looks(s, q, t) > 0.5 || ((p.art !== 'giftset' || plain) && !(q.alone && q.n > s.box.w * s.box.h * 0.9) && !(CLOTHES.includes(p.art) && worn(s, q)) && repaint(c, (X, Y) => near(gx(X), gy(Y)), t, p.art === 'giftset')));
   const out = analyse(lay(c), flat); // repeint, l'article garde la même forme et le même cadre que sa photo d'origine
   return { src, tint, other: other && !tint, long: flat && Math.max(w, h) > Math.min(w, h) * 3.2, key: `${src}|${q.id}|${tint ? '' : hex}`, ...out, ...(base && { mask: base.mask, n: base.n, edge: base.edge, base }) };
 }); };
