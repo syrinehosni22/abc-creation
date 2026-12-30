@@ -149,15 +149,17 @@ function paleShape(img, art) {
     const pure = (i) => mask[i] && !seen[i] && Math.abs(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) - back) < 4;
     for (let p = 0; p < M * M; p++) { if (!pure(p)) continue; const q = [p], all = [p]; seen[p] = 1; let cx = 0, cy = 0; while (q.length) { const i = q.pop(); cx += i % M; cy += (i / M) | 0; for (const k of [i - 1, i + 1, i - M, i + M]) if (k >= 0 && k < M * M && pure(k)) { seen[k] = 1; q.push(k); all.push(k); } }
       cx /= all.length; cy /= all.length; if (all.length > M * M * 0.002 && (['mug', 'tumbler', 'bottle'].includes(art) ? cx < l || cx > r : art === 'keyring' ? cy < b0 + (b1 - b0) * 0.45 : false)) for (const i of all) mask[i] = 0; }
-    const s = smooth(mask); if (s.rough < 0.02) return s.at;
+    const s = smooth(mask); if (s.rough < 0.012) return s.at;
   }
   return null;
 }
+/** Photos impossibles à repeindre proprement : la vraie photo est gardée, avec une note sur la couleur. */
+const KEEP = new Set([]);
 const CLOTHES = ['tee', 'polo', 'hoodie', 'vest', 'cap'];
 /** Vêtement porté : reteinter changerait aussi le reste de la tenue, la vraie photo est gardée. */
 function worn(s, q) { let n = 0; for (let y = q.y0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) { const i = y * M + x; if (s.tag[i] !== q.id) continue; const [r, g, b] = [s.d[i * 4], s.d[i * 4 + 1], s.d[i * 4 + 2]], h = hue(r, g, b), c = Math.max(r, g, b) - Math.min(r, g, b); if (h > 6 && h < 36 && c > 26 && c < 120 && lum(r, g, b) > 80) n++; } return n > q.n * 0.03; }
 /** Un seul article, dans la couleur demandée : pris sur la photo qui la montre, sinon reteinté. Un article long et étroit est couché pour écrire dans le sens de lecture. */
-export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widthCm ? z.widthCm / z.heightCm > 2.5 : p.art === 'pen', flat = wide && p.art !== 'giftset', own = p.variants?.find((v) => v.hex === hex && v.photo && p.photos.includes(v.photo))?.photo; return once(`s|${only || (p.photos || []).join()}|${own || ''}|${p.blank || ''}|${hex}|${flat}|${(p.variants || []).map((v) => v.hex).join()}`, async () => {
+export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widthCm ? z.widthCm / z.heightCm > 2.5 : p.art === 'pen', flat = wide && p.art !== 'giftset', own = p.variants?.find((v) => v.hex === hex && v.photo && p.photos.includes(v.photo))?.photo; return once(`s|${only || (p.photos || []).join()}|${own || ''}|${p.blank || ''}|${KEEP.has(p.reference)}|${hex}|${flat}|${(p.variants || []).map((v) => v.hex).join()}`, async () => {
   const photos = only ? [only] : own ? [own] : p.photos || [], t = target(hex), found = []; let first = null;
   for (const src of photos) {
     const s = await split(src).catch(() => null); if (!s?.list.length) continue; first ||= { src, s };
@@ -182,7 +184,7 @@ export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widt
   const lay = (src) => { if (!(flat && h > w * 1.6)) return src; const o = canvas(src.height, src.width), y = pen(o); y.translate(0, src.width); y.rotate(-Math.PI / 2); y.drawImage(src, 0, 0); return o; };
   let base = null; if (other) { const o = canvas(c.width, c.height); pen(o).drawImage(c, 0, 0); base = analyse(lay(o), flat); }
   const sm = other ? smooth(Uint8Array.from(s.tag, (v) => (v === q.id ? 1 : 0)), true) : null, shape = (X, Y) => (near(gx(X), gy(Y)) ? sm.at((X + 0.5) / k + q.x0 - pad - 0.5, (Y + 0.5) / k + q.y0 - pad - 0.5) : 0);
-  const able = other && (p.art !== 'giftset' || plain || wish) && !(CLOTHES.includes(p.art) && worn(s, q)), white = () => { const f = q.alone && paleShape(s.img, p.art); return !!f && repaint(c, (X, Y) => f((X + 0.5) / k + q.x0 - pad - 0.5, (Y + 0.5) / k + q.y0 - pad - 0.5), t, false, true); };
+  const able = other && !KEEP.has(p.reference) && (p.art !== 'giftset' || plain || wish) && !(CLOTHES.includes(p.art) && worn(s, q)), white = () => { const f = q.alone && p.art !== 'mug' && paleShape(s.img, p.art); return !!f && repaint(c, (X, Y) => f((X + 0.5) / k + q.x0 - pad - 0.5, (Y + 0.5) / k + q.y0 - pad - 0.5), t, false, true); };
   const tint = other && (looks(s, q, t) > 0.6 || (able && !(q.alone && q.n > s.box.w * s.box.h * 0.9) && repaint(c, shape, t, p.art === 'giftset' && (plain ? [14, 28] : [5, 13]))) || (able && white()));
   const out = analyse(lay(c), flat); // repeint, l'article garde la même forme et le même cadre que sa photo d'origine
   return { src, tint, other: other && !tint, long: flat && Math.max(w, h) > Math.min(w, h) * 3.2, key: `${src}|${q.id}|${tint ? '' : hex}`, ...out, ...(base && { mask: base.mask, n: base.n, edge: base.edge, base }) };
