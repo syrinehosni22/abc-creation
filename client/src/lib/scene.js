@@ -108,15 +108,15 @@ function closest(found, t) {
 /** Repeint la matière principale d'un article dans une autre couleur. Les ombres, les reflets et la texture sont gardés ; le métal, le bois et les écrans d'une autre teinte ne changent pas.
  *  Rend false si l'article n'a pas de matière dominante, ou s'il est blanc sur fond blanc : le résultat serait faux. */
 const ramp = (v, a, b) => Math.max(0, Math.min(1, (v - a) / (b - a)));
-function repaint(c, inside, t, box) {
+function repaint(c, inside, t, box, pale) {
   const x = pen(c), im = x.getImageData(0, 0, c.width, c.height), d = im.data, W = c.width, H = c.height, step = Math.max(1, Math.round(Math.sqrt((W * H) / 60000))), bins = new Map(); let all = 0;
   for (let Y = 0; Y < H; Y += step) for (let X = 0; X < W; X += step) { if (!inside(X, Y)) continue; const i = (Y * W + X) * 4, r = d[i], g = d[i + 1], b = d[i + 2], ch = Math.max(r, g, b) - Math.min(r, g, b), l = lum(r, g, b), k = ch < 30 ? (l < 105 ? 'dark' : l < 200 ? 'mid' : 'light') : Math.round(hue(r, g, b) / 30) % 12, o = bins.get(k) || []; o.push([l, hue(r, g, b), ch]); bins.set(k, o); all++; }
   if (!all) return false; const [kind, list] = [...bins].sort((a, b) => b[1].length - a[1].length)[0]; if (list.length < all * 0.34) return false;
-  const ls = list.map((v) => v[0]).sort((a, b) => a - b), at = (q) => ls[Math.min(ls.length - 1, Math.floor(ls.length * q))], mid = at(0.5), ref = at(0.6), low = at(0.03), flat = typeof kind === 'string'; if (flat && mid > 224) return false;
+  const ls = list.map((v) => v[0]).sort((a, b) => a - b), at = (q) => ls[Math.min(ls.length - 1, Math.floor(ls.length * q))], mid = at(0.5), ref = at(0.6), low = at(0.03), flat = typeof kind === 'string'; if (flat && mid > 224 && !pale) return false;
   const hu = flat ? 0 : (() => { let X = 0, Y = 0; for (const [, h] of list) { X += Math.cos((h * Math.PI) / 180); Y += Math.sin((h * Math.PI) / 180); } return ((Math.atan2(Y, X) * 180) / Math.PI + 360) % 360; })();
   const w = new Float32Array(W * H);
   for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) { if (!inside(X, Y)) continue; const n = Y * W + X, i = n * 4, r = d[i], g = d[i + 1], b = d[i + 2], ch = Math.max(r, g, b) - Math.min(r, g, b), l = lum(r, g, b);
-    w[n] = flat ? (1 - ramp(ch, 22, 46)) * (kind === 'dark' ? 1 - ramp(l, Math.max(95, mid + 52), Math.max(150, mid + 110)) : kind === 'mid' ? 1 - ramp(Math.abs(l - mid), 55, 95) : ramp(l, mid - 105, mid - 50)) : (1 - ramp(Math.abs(((hue(r, g, b) - hu + 540) % 360) - 180), 20, 42)) * ramp(ch, 12, 34); }
+    w[n] = inside(X, Y) * (flat ? (1 - ramp(ch, 22, 46)) * (kind === 'dark' ? 1 - ramp(l, Math.max(95, mid + 52), Math.max(150, mid + 110)) : kind === 'mid' ? 1 - ramp(Math.abs(l - mid), 55, 95) : ramp(l, mid - 105, mid - 50)) : (1 - ramp(Math.abs(((hue(r, g, b) - hu + 540) % 360) - 180), 20, 42)) * ramp(ch, 12, 34)); }
   if (box) for (let i = 0; i < w.length; i++) if (w[i]) w[i] *= ramp(lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]), 14, 28); // coffret : le fond noir de la boîte reste noir
   for (let Y = 1; Y < H - 1; Y++) for (let X = 1; X < W - 1; X++) { const n = Y * W + X, m = (w[n] * 2 + w[n - 1] + w[n + 1] + w[n - W] + w[n + W]) / 6; if (m < 0.02) continue; const i = n * 4, l = lum(d[i], d[i + 1], d[i + 2]);
     const f = kind === 'dark' ? (l <= ref ? 0.5 + 0.5 * ramp(l, low * 0.6, ref) : 1 + (l - ref) / 190) : l / ref; // un noir mat garde son modelé une fois éclairci
@@ -124,6 +124,20 @@ function repaint(c, inside, t, box) {
   x.putImageData(im, 0, 0); return true;
 }
 
+/** Contour d'un article blanc sur fond blanc : seuil le plus strict qui dégage encore le fond. Rend une fonction de 0 à 1, adoucie sur les bords, ou null. */
+function paleShape(img, art) {
+  for (const floor of [253, 251, 249, 246, 243, 239]) {
+    const { d, mask, box } = lift(img, M, floor); let rim = 0, out = 0, bg = 0; const x0 = Math.ceil(box.x), x1 = Math.floor(box.x + box.w) - 1, y0 = Math.ceil(box.y), y1 = Math.floor(box.y + box.h) - 1;
+    for (let x = x0; x <= x1; x++) for (const y of [y0 + 1, y1 - 1]) { rim++; if (!mask[y * M + x]) out++; } for (let y = y0; y <= y1; y++) for (const x of [x0 + 1, x1 - 1]) { rim++; if (!mask[y * M + x]) out++; }
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (!mask[y * M + x]) bg++; if (out < rim * 0.88 || bg < box.w * box.h * 0.1) continue; if (bg > box.w * box.h * 0.93) return null;
+    if (['mug', 'keyring', 'tumbler', 'bottle', 'tote', 'usb', 'cable'].includes(art)) { // trou de l'anse ou de l'anneau : blanc pur enfermé
+      const seen = new Uint8Array(M * M); for (let s = 0; s < M * M; s++) { const pure = (i) => mask[i] && !seen[i] && Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]) >= Math.max(252, floor); if (!pure(s)) continue; const q = [s], all = [s]; seen[s] = 1; while (q.length) { const i = q.pop(); for (const j of [i - 1, i + 1, i - M, i + M]) if (j >= 0 && j < M * M && pure(j)) { seen[j] = 1; q.push(j); all.push(j); } } if (all.length > M * M * 0.004 && all.length < M * M * 0.09) for (const i of all) mask[i] = 0; }
+    }
+    const soft = new Float32Array(M * M); for (let y = 1; y < M - 1; y++) for (let x = 1; x < M - 1; x++) { let v = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) v += mask[(y + b) * M + x + a]; soft[y * M + x] = ramp(v / 9, 0.25, 0.85); }
+    return (x, y) => { const X = Math.floor(x), Y = Math.floor(y), u = x - X, v = y - Y, g = (a, b) => (a >= 0 && b >= 0 && a < M && b < M ? soft[b * M + a] : 0); return (g(X, Y) * (1 - u) + g(X + 1, Y) * u) * (1 - v) + (g(X, Y + 1) * (1 - u) + g(X + 1, Y + 1) * u) * v; };
+  }
+  return null;
+}
 const CLOTHES = ['tee', 'polo', 'hoodie', 'vest', 'cap'];
 /** Vêtement porté : reteinter changerait aussi le reste de la tenue, la vraie photo est gardée. */
 function worn(s, q) { let n = 0; for (let y = q.y0; y <= q.y1; y++) for (let x = q.x0; x <= q.x1; x++) { const i = y * M + x; if (s.tag[i] !== q.id) continue; const [r, g, b] = [s.d[i * 4], s.d[i * 4 + 1], s.d[i * 4 + 2]], h = hue(r, g, b), c = Math.max(r, g, b) - Math.min(r, g, b); if (h > 6 && h < 36 && c > 26 && c < 120 && lum(r, g, b) > 80) n++; } return n > q.n * 0.03; }
@@ -134,12 +148,12 @@ export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widt
     const s = await split(src).catch(() => null); if (!s?.list.length) continue; first ||= { src, s };
     for (const q of s.list) found.push({ src, s, q, score: looks(s, q, t) });
   }
-  const colors = new Map((p.variants || []).map((v) => [v.hex, v.color])), top = (list) => list.reduce((a, b) => (b.score > a.score + 0.04 ? b : a)), best = found.length ? top(found) : null, free = () => { const taken = new Set(); for (const h2 of colors.keys()) if (h2 !== hex) { const x = top(found.map((y) => ({ ...y, score: looks(y.s, y.q, target(h2)) }))); if (x.score > 0.22) taken.add(x.q); } return found.filter((x) => !taken.has(x.q)); }; // un article déjà pris par une autre couleur n'est pas proposé deux fois
-  let pick = own && best ? best : best?.score > 0.22 ? best : found.some((x) => !x.q.alone) ? closest(free(), t) : null, plain = false; const seen = !!pick;
+  const colors = new Map((p.variants || []).map((v) => [v.hex, v.color])), top = (list) => list.reduce((a, b) => (b.score > a.score + 0.04 ? b : a)), wish = colors.size > 0 && !colors.has(hex), best = found.length ? top(found) : null, free = () => { const taken = new Set(); for (const h2 of colors.keys()) if (h2 !== hex) { const x = top(found.map((y) => ({ ...y, score: looks(y.s, y.q, target(h2)) }))); if (x.score > 0.22) taken.add(x.q); } return found.filter((x) => !taken.has(x.q)); }; // un article déjà pris par une autre couleur n'est pas proposé deux fois
+  let pick = own && best ? best : best?.score > (wish && best.q.alone ? 0.6 : 0.22) ? best : found.some((x) => !x.q.alone) ? closest(free(), t) : null, plain = false; const seen = !!pick;
   // aucune photo de cette couleur : la photo vierge de l'article, si elle existe, est repeinte
   if (!seen && !only && p.blank) { const s = await split(p.blank).catch(() => null); if (s?.list.length) { pick = { src: p.blank, s, q: s.list[0] }; plain = true; } }
   if (!pick && !first) return null;
-  const natural = NATURAL.test(colors.get(hex) || ''), other = !seen && (plain || colors.size > 1) && !natural;
+  const natural = NATURAL.test(colors.get(hex) || ''), other = !seen && (plain || wish || colors.size > 1) && !natural;
   const { src, s, q } = pick || found.find((x) => x.src === first.src), k = Math.max(s.img.width, s.img.height) / M, pad = 3, w = q.x1 - q.x0 + 1 + pad * 2, h = q.y1 - q.y0 + 1 + pad * 2, c = canvas(w * k, h * k), x = pen(c);
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(s.img, (s.box.x - q.x0 + pad) * k, (s.box.y - q.y0 + pad) * k, s.box.w * k, s.box.h * k);
   const near = (X, Y) => X >= 0 && Y >= 0 && X < M && Y < M && s.tag[Y * M + X] === q.id, gx = (X) => Math.floor(X / k) + q.x0 - pad, gy = (Y) => Math.floor(Y / k) + q.y0 - pad;
@@ -152,7 +166,8 @@ export const single = (p, hex, only) => { const z = p.zones?.[0], wide = z?.widt
   }
   const lay = (src) => { if (!(flat && h > w * 1.6)) return src; const o = canvas(src.height, src.width), y = pen(o); y.translate(0, src.width); y.rotate(-Math.PI / 2); y.drawImage(src, 0, 0); return o; };
   let base = null; if (other) { const o = canvas(c.width, c.height); pen(o).drawImage(c, 0, 0); base = analyse(lay(o), flat); }
-  const tint = other && (looks(s, q, t) > 0.5 || ((p.art !== 'giftset' || plain) && !(q.alone && q.n > s.box.w * s.box.h * 0.9) && !(CLOTHES.includes(p.art) && worn(s, q)) && repaint(c, (X, Y) => near(gx(X), gy(Y)), t, p.art === 'giftset')));
+  const able = other && (p.art !== 'giftset' || plain || wish) && !(CLOTHES.includes(p.art) && worn(s, q)), white = () => { const f = q.alone && paleShape(s.img, p.art); return !!f && repaint(c, (X, Y) => f((X + 0.5) / k + q.x0 - pad - 0.5, (Y + 0.5) / k + q.y0 - pad - 0.5), t, false, true); };
+  const tint = other && (looks(s, q, t) > 0.6 || (able && !(q.alone && q.n > s.box.w * s.box.h * 0.9) && repaint(c, (X, Y) => near(gx(X), gy(Y)), t, p.art === 'giftset')) || (able && white()));
   const out = analyse(lay(c), flat); // repeint, l'article garde la même forme et le même cadre que sa photo d'origine
   return { src, tint, other: other && !tint, long: flat && Math.max(w, h) > Math.min(w, h) * 3.2, key: `${src}|${q.id}|${tint ? '' : hex}`, ...out, ...(base && { mask: base.mask, n: base.n, edge: base.edge, base }) };
 }); };

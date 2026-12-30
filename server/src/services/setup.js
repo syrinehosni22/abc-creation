@@ -2,13 +2,19 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Product, Settings, getSettings } from '../models/index.js';
-import { MIN_DEPOSIT } from '../domain.js';
+import { MIN_DEPOSIT, WISH } from '../domain.js';
 import { settings as defaults } from '../seed-data.js';
 import { BLACK_SET, SET_REFERENCES, blackSetZones, SPOT_REFERENCES, kindOf, setZones, spotOf } from '../suppliers/kinds.js';
 import { NEW_ITEMS } from '../suppliers/nouveautes.js';
 
 const UPLOADS = process.env.UPLOADS_DIR || fileURLToPath(new URL('../../uploads', import.meta.url));
 const addPhoto = async (name) => { await fs.mkdir(UPLOADS, { recursive: true }); await fs.copyFile(new URL(`../../assets/${name}`, import.meta.url), path.join(UPLOADS, name)); return `/uploads/${name}`; };
+/** Propose les couleurs au choix sur chaque article personnalisable qui n'a qu'une couleur, ou les retire partout. Un article marron ou rouge garde sa couleur d'origine en premier choix. */
+export async function openColors(on = true) {
+  if (!on) return (await Product.updateMany({ 'decor.kind': 'couleur' }, { $pull: { decor: { kind: 'couleur' } } })).modifiedCount;
+  const ids = (await Product.find({ customizable: true, 'decor.kind': { $ne: 'couleur' } }).select('variants.color').lean()).filter((p) => new Set(p.variants.map((v) => v.color)).size === 1).map((p) => p._id);
+  return ids.length ? (await Product.updateMany({ _id: { $in: ids } }, { $push: { decor: WISH } })).modifiedCount : 0;
+}
 /** Au démarrage : met une base existante au niveau du site. Sans effet la fois suivante. */
 export async function setup() {
   const s = await getSettings();
@@ -46,5 +52,6 @@ export async function setup() {
     }
     await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'articles-photos-1' } });
   }
+  if (!s.upgrades?.includes('couleurs-au-choix')) { const n = await openColors(); await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'couleurs-au-choix' } }); if (n) console.log(`Couleurs au choix proposées sur ${n} article(s).`); }
   if (s.depositRate < MIN_DEPOSIT) await Settings.updateOne({ _id: 'main' }, { depositRate: MIN_DEPOSIT });
 }

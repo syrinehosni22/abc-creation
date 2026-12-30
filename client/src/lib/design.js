@@ -61,7 +61,7 @@ export function marked(els, images, mono, surface) {
 }
 /** Finitions choisies, prêtes à poser sur la photo (mesures sur un carré de 400). */
 export async function trimmings(product, picked, sc) {
-  return Promise.all(chosenDecor(product, picked).map(async (d) => { const e = sc.edge, full = d.kind === 'ruban', w = d.area?.w > 0 ? d.area.w * 4 : full ? e.w : Math.min(110, e.w * 0.4), h = full ? w * (e.h / e.w) : w * 0.75, cx = d.area?.w > 0 ? d.area.x * 4 : full ? e.x + e.w / 2 : e.x + e.w - w * 0.42, cy = d.area?.w > 0 ? d.area.y * 4 : full ? e.y + e.h / 2 : e.y + h * 0.36; return { key: d.key, img: await loadImage(decorUrl(d.kind, d.hex, e.w / e.h)), cx, cy, w, h, rot: d.area?.rot || 0 }; }));
+  return Promise.all(chosenDecor(product, picked).filter((d) => d.kind !== 'couleur').map(async (d) => { const e = sc.edge, full = d.kind === 'ruban', w = d.area?.w > 0 ? d.area.w * 4 : full ? e.w : Math.min(110, e.w * 0.4), h = full ? w * (e.h / e.w) : w * 0.75, cx = d.area?.w > 0 ? d.area.x * 4 : full ? e.x + e.w / 2 : e.x + e.w - w * 0.42, cy = d.area?.w > 0 ? d.area.y * 4 : full ? e.y + e.h / 2 : e.y + h * 0.36; return { key: d.key, img: await loadImage(decorUrl(d.kind, d.hex, e.w / e.h)), cx, cy, w, h, rot: d.area?.rot || 0 }; }));
 }
 /** Cadre Konva d'une zone : position, rotation et inclinaison de la surface. */
 export const frameOf = (a, s) => ({ x: a.cx * s, y: a.cy * s, rotation: a.rot, skewX: Math.tan(((a.skew || 0) * Math.PI) / 180), offsetX: a.w * s / 2, offsetY: a.h * s / 2 });
