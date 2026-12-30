@@ -9,8 +9,11 @@ export const BLANKS = [
   { url: '/modeles/gourde.webp', label: 'Gourde, bouchon bambou', art: 'bottle', area: [50, 58, 21, 46] }, { url: '/modeles/mug.webp', label: 'Mug', art: 'mug', area: [35, 54, 46, 50] },
   { url: '/modeles/stylo.webp', label: 'Stylo métal', art: 'pen', area: [39, 55, 32, 6, -29] }, { url: '/modeles/carnet.webp', label: 'Carnet à élastique', art: 'notebook', area: [42.7, 44.4, 33, 46, -19, 14] },
   { url: '/modeles/batterie.webp', label: 'Batterie à écran', art: 'powerbank', area: [44, 56, 27, 46, 19, 19] }, { url: '/modeles/ecouteurs.webp', label: 'Écouteurs', art: 'earbuds', area: [53, 33, 36, 18, -14, 4] },
-  { url: '/modeles/coffret.webp', label: 'Coffret carnet, stylo, batterie, écouteurs', art: 'giftset', zones: [['face', 'Carnet', 9, 12, 22.5, 47, 19], ['stylo', 'Stylo', 5, 0.7, 57.1, 34, 22, -90], ['batterie', 'Batterie', 5, 7, 73.2, 40.5, 13], ['ecouteurs', 'Écouteurs', 4, 2, 70.5, 67, 15]].map(([key, label, widthCm, heightCm, x, y, w, rot = 0]) => ({ key, label, widthCm, heightCm, area: { x, y, w, rot } })) },
-];
+  { url: '/modeles/coffret.webp', label: 'Coffret carnet, stylo, batterie, écouteurs', art: 'giftset', zones: [['face', 'Carnet', 9, 12, 22.5, 47, 19], ['stylo', 'Stylo', 5, 0.7, 57.1, 34, 22, -90], ['batterie', 'Batterie', 5, 7, 73.2, 40.5, 13], ['ecouteurs', 'Écouteurs', 4, 2, 70.5, 67, 15]] },
+  { url: '/modeles/trophee.webp', label: 'Trophée en cristal, socle noir', art: 'trophy', zones: [['face', 'Cristal', 9, 10, 50, 44.6, 38], ['socle', 'Socle', 13, 0.75, 50, 89, 64]] },
+  { url: '/modeles/porte-cles-ecrin.webp', label: 'Porte-clés en écrin', art: 'keyring', zones: [['face', 'Plaque', 3, 1.4, 49.5, 48.3, 20], ['laniere', 'Lanière', 2.5, 1.3, 71, 48.3, 16]] },
+  { url: '/modeles/coffret-parfum.webp', label: 'Coffret diffuseur et bougie', art: 'giftset', zones: [['face', 'Flacon', 5, 3.2, 32.7, 52.9, 18], ['bougie', 'Bougie', 4.5, 3.5, 64, 52.3, 16]] },
+].map((b) => (b.zones ? { ...b, zones: b.zones.map(([key, label, widthCm, heightCm, x, y, w, rot = 0]) => ({ key, label, widthCm, heightCm, area: { x, y, w, rot } })) } : b));
 const N = 160, cache = new Map();
 /** Calcule une seule fois ; en cas d'erreur, un nouvel essai reste possible. */
 const once = (key, make) => { if (!cache.has(key)) cache.set(key, make().catch((e) => { cache.delete(key); throw e; })); return cache.get(key); };

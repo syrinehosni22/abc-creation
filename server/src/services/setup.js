@@ -5,8 +5,10 @@ import { Product, Settings, getSettings } from '../models/index.js';
 import { MIN_DEPOSIT } from '../domain.js';
 import { settings as defaults } from '../seed-data.js';
 import { BLACK_SET, SET_REFERENCES, blackSetZones, SPOT_REFERENCES, kindOf, setZones, spotOf } from '../suppliers/kinds.js';
+import { NEW_ITEMS } from '../suppliers/nouveautes.js';
 
 const UPLOADS = process.env.UPLOADS_DIR || fileURLToPath(new URL('../../uploads', import.meta.url));
+const addPhoto = async (name) => { await fs.mkdir(UPLOADS, { recursive: true }); await fs.copyFile(new URL(`../../assets/${name}`, import.meta.url), path.join(UPLOADS, name)); return `/uploads/${name}`; };
 /** Au démarrage : met une base existante au niveau du site. Sans effet la fois suivante. */
 export async function setup() {
   const s = await getSettings();
@@ -31,10 +33,18 @@ export async function setup() {
   if (!s.upgrades?.includes('coffret-noir')) {
     const p = await Product.findOne({ supplier: 'sbcd', reference: BLACK_SET.reference }).select('zones photos').lean(), at = (l) => JSON.stringify(l.map((z) => [z.key, z.area?.x, z.area?.y, z.area?.w]));
     if (p && at(p.zones) === at(setZones(BLACK_SET.reference))) {
-      await fs.mkdir(UPLOADS, { recursive: true }); await fs.copyFile(new URL(`../../assets/${BLACK_SET.photo}`, import.meta.url), path.join(UPLOADS, BLACK_SET.photo)); const url = `/uploads/${BLACK_SET.photo}`;
+      const url = await addPhoto(BLACK_SET.photo);
       await Product.updateOne({ _id: p._id }, { photos: [url, ...p.photos.filter((x) => x !== url)], blank: url, zones: blackSetZones() }); console.log(`Photo du coffret noir ajoutée à l’article ${BLACK_SET.reference}.`);
     }
     await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'coffret-noir' } });
+  }
+  // articles nés d'une photo : créés masqués et sans prix, une seule fois
+  if (!s.upgrades?.includes('articles-photos-1') && await Product.exists({ supplier: 'sbcd' })) {
+    for (const { photo, like, color, ...item } of NEW_ITEMS) {
+      if (await Product.exists({ $or: [{ reference: item.reference }, { slug: item.slug }] })) continue; const url = await addPhoto(photo), twin = await Product.findOne({ reference: like, category: { $ne: null } }).select('category').lean() || await Product.findOne({ category: { $ne: null } }).select('category').lean();
+      await Product.create({ ...item, category: twin?.category, photos: [url], blank: url, customizable: true, price: 0, active: false, allowBackorder: true, isNew: true, variants: [{ color: color[0], hex: color[1], size: 'Unique', minStock: 0 }] }); console.log(`Nouvel article masqué, prix à saisir : ${item.name} (${item.reference}).`);
+    }
+    await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'articles-photos-1' } });
   }
   if (s.depositRate < MIN_DEPOSIT) await Settings.updateOne({ _id: 'main' }, { depositRate: MIN_DEPOSIT });
 }

@@ -131,3 +131,8 @@ test('photo du coffret noir : ajoutée une fois à son article, cadres réglés 
   let p = await again(setZones('NP05_OWS')); assert.deepEqual(p.photos, ['/uploads/coffret-noir.webp', '/uploads/a.jpg']); assert.deepEqual(p.zones.map((z) => z.key), ['face', 'stylo', 'batterie', 'ecouteurs']); await fs.access(path.join(process.env.UPLOADS_DIR, 'coffret-noir.webp'));
   const mine = setZones('NP05_OWS'); mine[0].area.x = 5; p = await again(mine); assert.deepEqual(p.photos, ['/uploads/a.jpg']); assert.equal(p.zones[0].area.x, 5); await Product.deleteMany({ supplier: 'sbcd' });
 });
+test('articles nés d’une photo : créés masqués, sans prix, une seule fois', async () => {
+  await Product.deleteMany({ reference: /^ABC-(TROPHEE|PORTECLES|COFFRET-PARFUM)/ }); await Product.create({ supplier: 'sbcd', name: 'Trophée', slug: 'trh', reference: 'TRH_014', category: tee.category, price: 10, active: true, variants: [{ color: 'Standard' }] }); await Settings.updateOne({ _id: 'main' }, { $pull: { upgrades: 'articles-photos-1' } }); await setup();
+  const l = await Product.find({ reference: /^ABC-(TROPHEE|PORTECLES|COFFRET-PARFUM)/ }).lean(); assert.equal(l.length, 3); assert.ok(l.every((p) => !p.active && p.price === 0 && p.customizable && p.zones.length === 2)); assert.equal(String(l.find((p) => p.art === 'trophy').category), String(tee.category)); await fs.access(path.join(process.env.UPLOADS_DIR, 'trophee.webp'));
+  await Product.deleteMany({ reference: /^ABC-TROPHEE/ }); await setup(); assert.equal(await Product.countDocuments({ reference: /^ABC-TROPHEE/ }), 0, 'supprimé : ne revient pas'); await Product.deleteMany({ $or: [{ supplier: 'sbcd' }, { reference: /^ABC-(PORTECLES|COFFRET-PARFUM)/ }] });
+});
