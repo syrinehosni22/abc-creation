@@ -144,3 +144,9 @@ test('couleurs au choix : seulement si une seule couleur, une fois, retirables',
   assert.equal((await Order.findById(o.id)).items[0].finish, 'Couleur souhaitée rouge');
   assert.equal((await api('POST', '/admin/products/open-colors', { on: false })).status, 401); assert.ok((await api('POST', '/admin/products/open-colors', { on: false }, admin)).body.changed >= 1); assert.equal(await has('SEUL'), 0); await Product.deleteMany({ reference: { $in: ['SEUL', 'DEUX', 'FIXE'] } });
 });
+test('grandes cartes : photos posées une fois, image choisie à la main gardée, texte foncé sur photo claire', async () => {
+  await Product.create({ supplier: 'sbcd', name: 'Stylo', slug: 'st1', reference: 'ST1', price: 1, active: true, variants: [{ color: 'Noir' }], category: (await Category.create({ name: 'Stylos', slug: 'stylos' }))._id }); await Category.create({ name: 'Notebooks', slug: 'notebooks', image: '/uploads/moi.webp' });
+  await Settings.updateOne({ _id: 'main' }, { $pull: { upgrades: 'cartes-photos' } }); await setup(); assert.equal((await Category.findOne({ slug: 'stylos' })).image, '/uploads/carte-stylos.webp'); assert.equal((await Category.findOne({ slug: 'notebooks' })).image, '/uploads/moi.webp');
+  const card = (await api('GET', '/cards')).body.find((c) => c.slug === 'stylos'); assert.equal(card.image, '/uploads/carte-stylos.webp'); const { isBright } = await import('../src/services/banner.js'); for (const n of ['stylos', 'high-tech', 'notebooks']) { await fs.copyFile(new URL(`../assets/carte-${n}.webp`, import.meta.url), path.join(process.env.UPLOADS_DIR, `t-${n}.webp`)); assert.equal(await isBright(process.env.UPLOADS_DIR, `/uploads/t-${n}.webp`), true, n); } assert.equal(card.bright, true); assert.equal(await isBright(process.env.UPLOADS_DIR, '/uploads/absent.webp'), false);
+  await Product.deleteMany({ supplier: 'sbcd' }); await Category.deleteMany({ slug: { $in: ['stylos', 'notebooks'] } });
+});

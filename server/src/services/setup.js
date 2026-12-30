@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Product, Settings, getSettings } from '../models/index.js';
+import { Category, Product, Settings, getSettings } from '../models/index.js';
 import { MIN_DEPOSIT, WISH } from '../domain.js';
 import { settings as defaults } from '../seed-data.js';
 import { BLACK_SET, SET_REFERENCES, blackSetZones, SPOT_REFERENCES, kindOf, setZones, spotOf } from '../suppliers/kinds.js';
@@ -53,6 +53,11 @@ export async function setup() {
       await Product.create({ ...item, category: twin?.category, photos: [url], blank: url, customizable: true, price: 0, active: false, allowBackorder: true, isNew: true, variants: [{ color: color[0], hex: color[1], size: 'Unique', minStock: 0 }] }); console.log(`Nouvel article masqué, prix à saisir : ${item.name} (${item.reference}).`);
     }
     await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'articles-photos-1' } });
+  }
+  // photos des trois grandes cartes de l'accueil, une seule fois ; une image déjà choisie dans l'administration est gardée
+  if (!s.upgrades?.includes('cartes-photos') && await Product.exists({ supplier: 'sbcd' })) {
+    for (const slug of ['stylos', 'high-tech', 'notebooks']) { const c = await Category.findOne({ slug, image: { $in: [null, ''] } }).select('_id').lean(); if (c) await Category.updateOne({ _id: c._id }, { image: await addPhoto(`carte-${slug}.webp`) }); }
+    await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'cartes-photos' } });
   }
   if (!s.upgrades?.includes('couleurs-au-choix')) { const n = await openColors(); await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'couleurs-au-choix' } }); if (n) console.log(`Couleurs au choix proposées sur ${n} article(s).`); }
   if (s.depositRate < MIN_DEPOSIT) await Settings.updateOne({ _id: 'main' }, { depositRate: MIN_DEPOSIT });

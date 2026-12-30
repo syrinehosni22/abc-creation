@@ -88,6 +88,13 @@ async function build(dir) {
   }
   return best.sort((a, b) => b.c.score - a.c.score).slice(0, 5).map(({ p, c, others }) => ({ ...show(p, c), others }));
 }
+const tones = new Map();
+/** Vrai si le haut de l'image est clair : le nom de la catégorie s'écrit alors en bleu, sans voile foncé. */
+export async function isBright(dir, url) {
+  if (!url) return false; if (tones.has(url)) return tones.get(url);
+  try { const file = path.join(dir, path.basename(url)), { width, height } = await sharp(file).metadata(), side = Math.min(width, height); const px = await sharp(file).extract({ left: Math.round((width - side) / 2), top: Math.round((height - side) / 2), width: Math.round(side * 0.7), height: Math.round(side * 0.28) }).resize(28, 11, { fit: 'fill' }).flatten({ background: '#fff' }).toColourspace('srgb').raw().toBuffer({ resolveWithObject: true }), n = px.info.channels; let clear = 0; for (let k = 0; k < px.data.length; k += n) if (n > 2 ? px.data[k] * 0.299 + px.data[k + 1] * 0.587 + px.data[k + 2] * 0.114 > 165 : px.data[k] > 165) clear++; tones.set(url, clear > 28 * 11 * 0.85); } catch { return false; }
+  return tones.get(url);
+}
 /** Allège une image de bannière : 1 920 pixels de large au plus, en WebP. */
 export async function shrinkBanner(dir, url) {
   const name = `banniere-${path.parse(url).name}.webp`;
