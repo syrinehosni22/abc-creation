@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { pageView } from '../lib/pixel.js';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { api, DEMO, dt, pub } from '../lib/api.js';
 import { useAction, useShop } from '../lib/store.jsx';
@@ -26,8 +27,9 @@ const current = ({ pathname, search }) => {
   return pathname.startsWith('/produit/') ? '/boutique' : pathname;
 };
 export default function Layout() {
-  const { user, settings: s, categories: all, count, fav, failed, reload } = useShop(), loc = useLocation(), here = current(loc), categories = all.filter((c) => !c.parent && c.count);
+  const { user, ready, settings: s, categories: all, count, fav, failed, reload } = useShop(), loc = useLocation(), here = current(loc), categories = all.filter((c) => !c.parent && c.count);
   const [menu, setMenu] = useState(false), [cats, setCats] = useState(false);
+  useEffect(() => { if (s && ready) pageView(s.metaPixel, !!user && user.role !== 'client'); }, [s, ready, user, loc.pathname, loc.search]);
   useEffect(() => { setMenu(false); setCats(false); window.scrollTo(0, 0); }, [loc.pathname]);
   if (failed) return <main className="wrap"><Failed error={failed} retry={reload} /></main>;
   return <>

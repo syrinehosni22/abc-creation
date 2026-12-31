@@ -216,6 +216,8 @@ admin.put('/settings', only, async (req, res) => {
   if (set.notifyEmail && !isEmail(set.notifyEmail)) fail(400, 'L’e-mail des alertes n’est pas valide.');
   // Google donne une balise entière ou seulement son code : les deux conviennent
   set.googleVerification = (/content=["']([\w-]+)/.exec(b.googleVerification || '')?.[1] || str(b.googleVerification, 120)).replace(/[^\w-]/g, '');
+  // Meta donne un code entier ou seulement l'identifiant : les deux conviennent
+  set.metaPixel = /init['"]\s*,\s*['"](\d{6,20})/.exec(b.metaPixel || '')?.[1] || str(b.metaPixel, 4000).trim(); if (set.metaPixel && !/^\d{6,20}$/.test(set.metaPixel)) fail(400, 'Le pixel Meta est un numéro. Collez le code donné par Meta ou seulement ce numéro.');
   set.quoteValidityDays = Math.max(1, num(b.quoteValidityDays, 15)); set.terms = str(b.terms, 20000);
   set.faq = list(b.faq).map((f) => ({ q: str(f.q), a: str(f.a, 2000) })).filter((f) => f.q && f.a);
   set.techniques = list(b.techniques).map((t) => ({ key: slugify(t.key || t.label), label: str(t.label, 60), description: str(t.description, 400), ratePerCm2: Math.max(0, num(t.ratePerCm2)), minimum: Math.max(0, num(t.minimum)) })).filter((t) => t.key);

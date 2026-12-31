@@ -61,6 +61,8 @@ export async function setup() {
   }
   // image des carnets retirée de la bannière à la demande de la boutique, une seule fois ; l'article reste en vente
   if (!s.upgrades?.includes('banniere-sans-carnets')) { await Product.updateOne({ supplier: 'sbcd', reference: '9611' }, { bannerAt: null }); await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'banniere-sans-carnets' } }); }
+  // pixel Meta de la boutique, posé une fois ; il se change ou se vide ensuite dans les Réglages
+  if (!s.upgrades?.includes('pixel-meta') && await Product.exists({ supplier: 'sbcd' })) await Settings.updateOne({ _id: 'main' }, { ...(!s.metaPixel && { $set: { metaPixel: '2084560355421868' } }), $addToSet: { upgrades: 'pixel-meta' } });
   if (!s.upgrades?.includes('couleurs-au-choix')) { const n = await openColors(); await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'couleurs-au-choix' } }); if (n) console.log(`Couleurs au choix proposées sur ${n} article(s).`); }
   if (s.depositRate < MIN_DEPOSIT) await Settings.updateOne({ _id: 'main' }, { depositRate: MIN_DEPOSIT });
 }

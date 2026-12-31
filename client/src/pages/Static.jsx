@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { track } from '../lib/pixel.js';
 import { Link } from 'react-router';
 import { api, asset } from '../lib/api.js';
 import { artUrl } from '../lib/art.js';
@@ -19,6 +20,6 @@ export function Terms() { const { settings: s } = useShop(); return <div classNa
 export function Contact() {
   useSeo('Contact | ABC Creation');
   const { settings: s } = useShop(), [act, busy] = useAction(), [f, set] = useState({}), bind = (k) => ({ value: f[k] || '', onChange: (e) => set({ ...f, [k]: e.target.value }) });
-  return <div className="wrap page"><h1>Nous contacter</h1><div className="with-side"><form onSubmit={(e) => { e.preventDefault(); act(async () => { await api.post('/contact', f); set({}); }, 'Votre message est envoyé.'); }}><div className="form"><Field label="Nom" required {...bind('name')} /><Field label="E-mail" type="email" required {...bind('email')} /><Field label="Téléphone" type="tel" {...bind('phone')} /><Field label="Objet" {...bind('subject')} /><Field label="Message" wide required rows={6} {...bind('text')} /></div><button className="btn big" disabled={busy}>Envoyer</button></form><aside className="side"><h2>ABC Creation</h2><ul className="info">{s && [['pin', s.address], ['phone', s.phone], ['mail', s.email], ['clock', s.hours]].filter(([, v]) => v).map(([i, v]) => <li key={i}><Icon n={i} />{v}</li>)}</ul>{s && !s.phone && !s.email && <p className="muted">Utilisez le formulaire, nous vous répondrons par e-mail.</p>}</aside></div></div>;
+  return <div className="wrap page"><h1>Nous contacter</h1><div className="with-side"><form onSubmit={(e) => { e.preventDefault(); act(async () => { await api.post('/contact', f); track('Contact'); set({}); }, 'Votre message est envoyé.'); }}><div className="form"><Field label="Nom" required {...bind('name')} /><Field label="E-mail" type="email" required {...bind('email')} /><Field label="Téléphone" type="tel" {...bind('phone')} /><Field label="Objet" {...bind('subject')} /><Field label="Message" wide required rows={6} {...bind('text')} /></div><button className="btn big" disabled={busy}>Envoyer</button></form><aside className="side"><h2>ABC Creation</h2><ul className="info">{s && [['pin', s.address], ['phone', s.phone], ['mail', s.email], ['clock', s.hours]].filter(([, v]) => v).map(([i, v]) => <li key={i}><Icon n={i} />{v}</li>)}</ul>{s && !s.phone && !s.email && <p className="muted">Utilisez le formulaire, nous vous répondrons par e-mail.</p>}</aside></div></div>;
 }
 export const NotFound = () => <div className="wrap page"><Empty to="/" label="Retour à l’accueil">Cette page n’existe pas.</Empty></div>;

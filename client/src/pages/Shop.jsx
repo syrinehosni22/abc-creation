@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { goods, track } from '../lib/pixel.js';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, dt, query } from '../lib/api.js';
 import { useLoad, useShop } from '../lib/store.jsx';
@@ -25,6 +26,7 @@ export function Catalogue() {
   const set = (patch) => { const n = { ...f, page: '', ...patch }; Object.keys(n).forEach((k) => !n[k] && delete n[k]); setParams(n); };
   const tech = f.tech && settings?.techniques.find((t) => t.key === f.tech), cat = categories.find((c) => c.slug === f.cat), subs = cat ? categories.filter((c) => c.parent === cat._id && c.count) : [], title = f.q ? `Résultats pour « ${f.q} »` : cat ? cat.name : f.promo ? 'Promotions' : f.new ? 'Nouveautés' : f.customizable ? tech?.label || 'Articles à personnaliser' : 'Tous les produits';
   useSeo(`${title}, prix en Tunisie | ABC Creation`, tech?.description);
+  useEffect(() => { if (f.q) track('Search', { search_string: f.q }); }, [f.q]);
   const active = Object.keys(f).filter((k) => !['page', 'sort'].includes(k));
   return <div className="wrap shop"><nav className="crumbs"><Link to="/">Accueil</Link> / {title}</nav>
     <aside className={open ? 'open' : ''}><button className="btn ghost filter-btn" aria-expanded={open} onClick={() => setOpen(!open)}>Filtres{active.length ? ` (${active.length})` : ''}</button><div className="filters">
@@ -48,13 +50,14 @@ export function ProductPage() {
 function Detail({ p }) {
   const shop = useShop().settings, seo = productSeo(p, shop?.techniques, shop?.shopName); useSeo(seo.title, seo.description);
   const { settings, addLine, toast, fav, toggleFav } = useShop(), nav = useNavigate();
+  useEffect(() => { track('ViewContent', goods([{ id: p.slug, name: p.name }], p.currentPrice ?? p.price)); }, [p]);
   const colors = [...new Map(p.variants.map((v) => [v.color, v.hex])).entries()];
   const [color, setColor] = useState(colors[0][0]), [option, setOption] = useState(p.options[0]?.label || ''), variants = p.variants.filter((v) => v.color === color), one = variants.length === 1;
   const [sizes, setSizes] = useState(one ? { [variants[0].size]: 1 } : {}), views = p.zones.filter((z) => !z.key.startsWith('manche')), [view, setView] = useState(p.zones[0]?.key || 'face'), [photo, setPhoto] = useState(p.photos[0]);
   if (!settings) return <Loading />;
   const hex = colors.find((c) => c[0] === color)[1], line = { product: p._id, slug: p.slug, name: p.name, art: p.art, hex, photo: p.photos[0], color, sizes: Object.fromEntries(variants.filter((v) => sizes[v.size] > 0).map((v) => [v.size, sizes[v.size]])), option, technique: '', zones: {}, previews: {} };
   const price = priceLine(p, line, settings), big = price.qty > p.maxDirectQty || p.quoteOnly, short = !p.allowBackorder && !big && variants.some((v) => (sizes[v.size] || 0) > v.available), out = !p.allowBackorder && !p.quoteOnly && variants.every((v) => v.available <= 0);
-  const add = (then) => { if (!price.qty) return toast('Indiquez une quantité pour au moins une taille.', true); addLine(line); toast(`${p.name} ajouté au panier.`); if (then) nav(then); };
+  const add = (then) => { if (!price.qty) return toast('Indiquez une quantité pour au moins une taille.', true); addLine(line); track('AddToCart', goods([{ id: p.slug, name: p.name, qty: price.qty }], price.total)); toast(`${p.name} ajouté au panier.`); if (then) nav(then); };
   return <div className="wrap"><nav className="crumbs"><Link to="/">Accueil</Link> / <Link to={`/boutique?cat=${p.category?.slug}`}>{p.category?.name}</Link> / {p.name}</nav>
     <div className="detail"><div className="gallery"><div className="shot">{photo ? <span className="pic photo"><img src={asset(photo)} alt={p.name} /></span> : <Picture p={p} hex={hex} view={view} />}<Flags p={p} /></div>
       <div className="thumbs">{p.photos.map((u) => <button key={u} aria-label="Voir cette photo" aria-pressed={photo === u} onClick={() => setPhoto(u)}><img src={asset(u)} alt="" /></button>)}{(p.photos.length ? [] : views.length > 1 ? views : []).map((z) => <button key={z.key} aria-pressed={view === z.key} aria-label={z.label} onClick={() => setView(z.key)}><img src={artUrl(p.art, hex, z.key)} alt="" /></button>)}</div></div>
