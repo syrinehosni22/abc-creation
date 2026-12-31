@@ -150,3 +150,7 @@ test('grandes cartes : photos posées une fois, image choisie à la main gardée
   const card = (await api('GET', '/cards')).body.find((c) => c.slug === 'stylos'); assert.equal(card.image, '/uploads/carte-stylos.webp'); const { isBright } = await import('../src/services/banner.js'); for (const n of ['stylos', 'high-tech', 'notebooks']) { await fs.copyFile(new URL(`../assets/carte-${n}.webp`, import.meta.url), path.join(process.env.UPLOADS_DIR, `t-${n}.webp`)); assert.equal(await isBright(process.env.UPLOADS_DIR, `/uploads/t-${n}.webp`), true, n); } assert.equal(card.bright, true, "carte"); assert.equal(await isBright(process.env.UPLOADS_DIR, '/uploads/absent.webp'), false);
   await Product.deleteMany({ supplier: 'sbcd' }); await Category.deleteMany({ slug: { $in: ['stylos', 'notebooks'] } });
 });
+test('bannière : l’article des carnets est retiré une seule fois et reste en vente', async () => {
+  await Product.create({ supplier: 'sbcd', name: 'Bloc', slug: 'b9611', reference: '9611', price: 5, active: true, category: tee.category, bannerAt: new Date(), variants: [{ color: 'Bleu' }] }); await Settings.updateOne({ _id: 'main' }, { $pull: { upgrades: 'banniere-sans-carnets' } });
+  await setup(); let p = await Product.findOne({ reference: '9611' }).lean(); assert.deepEqual([p.bannerAt, p.active], [null, true]); await Product.updateOne({ _id: p._id }, { bannerAt: new Date() }); await setup(); p = await Product.findOne({ reference: '9611' }).lean(); assert.ok(p.bannerAt, 'remis à la main : gardé'); await Product.deleteOne({ _id: p._id });
+});

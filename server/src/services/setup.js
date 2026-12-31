@@ -59,6 +59,8 @@ export async function setup() {
     for (const slug of ['stylos', 'high-tech', 'notebooks']) { const c = await Category.findOne({ slug, image: { $in: [null, ''] } }).select('_id').lean(); if (c) await Category.updateOne({ _id: c._id }, { image: await addPhoto(`carte-${slug}.webp`) }); }
     await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'cartes-photos' } });
   }
+  // image des carnets retirée de la bannière à la demande de la boutique, une seule fois ; l'article reste en vente
+  if (!s.upgrades?.includes('banniere-sans-carnets')) { await Product.updateOne({ supplier: 'sbcd', reference: '9611' }, { bannerAt: null }); await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'banniere-sans-carnets' } }); }
   if (!s.upgrades?.includes('couleurs-au-choix')) { const n = await openColors(); await Settings.updateOne({ _id: 'main' }, { $addToSet: { upgrades: 'couleurs-au-choix' } }); if (n) console.log(`Couleurs au choix proposées sur ${n} article(s).`); }
   if (s.depositRate < MIN_DEPOSIT) await Settings.updateOne({ _id: 'main' }, { depositRate: MIN_DEPOSIT });
 }
