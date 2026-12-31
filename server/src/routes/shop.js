@@ -21,7 +21,7 @@ import { config } from '../config.js';
 export const shop = Router();
 shop.use(identify);
 const slow = rateLimit({ windowMs: 10 * 60e3, limit: 150, standardHeaders: true, legacyHeaders: false, message: { error: 'Trop de demandes. Réessayez dans quelques minutes.' } });
-const PUBLIC_SETTINGS = ['shopName', 'phone', 'whatsapp', 'email', 'address', 'hours', 'facebook', 'instagram', 'shippingFee', 'freeShippingFrom', 'depositRate', 'vatRate', 'techniques', 'terms', 'faq', 'about', 'location'];
+const PUBLIC_SETTINGS = ['shopName', 'phone', 'whatsapp', 'email', 'address', 'hours', 'facebook', 'instagram', 'shippingFee', 'freeShippingFrom', 'depositRate', 'vatRate', 'techniques', 'terms', 'faq', 'about', 'location', 'metaPixel'];
 
 shop.get('/settings', async (_q, res) => { const s = await getSettings(); res.json(Object.fromEntries(PUBLIC_SETTINGS.map((k) => [k, s[k]]))); });
 async function categoryList() {

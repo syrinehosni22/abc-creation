@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { goods, track } from '../lib/pixel.js';
 import { Link, useNavigate } from 'react-router';
 import { api, asset, DEMO, dt, readStore, REGIONS, uploadImage, writeStore } from '../lib/api.js';
 import { lineQty } from '../lib/domain.js';
@@ -44,15 +45,18 @@ export function useContactForm() {
 export const ContactFields = ({ bind, required = true }) => <><h2>Vos coordonnées</h2><div className="form"><Field label="Prénom" required autoComplete="given-name" {...bind('firstName')} /><Field label="Nom" required autoComplete="family-name" {...bind('lastName')} /><Field label="E-mail" type="email" required autoComplete="email" {...bind('email')} /><Field label="Téléphone" type="tel" required autoComplete="tel" {...bind('phone')} /><Field label="Entreprise (facultatif)" autoComplete="organization" {...bind('company')} /><Field label="Matricule fiscal (facultatif)" {...bind('taxId')} /></div>
   <h2>Adresse</h2><div className="form"><Field label="Rue et numéro" wide required={required} autoComplete="address-line1" {...bind('street')} /><Field label="Complément (facultatif)" wide autoComplete="address-line2" {...bind('extra')} /><Field label="Ville" required={required} autoComplete="address-level2" {...bind('city')} /><Field label="Gouvernorat" required={required}><select required={required} {...bind('region')}><option value="">Choisir</option>{REGIONS.map((r) => <option key={r}>{r}</option>)}</select></Field><Field label="Code postal" inputMode="numeric" autoComplete="postal-code" {...bind('zip')} /></div></>;
 
+const basket = (cart, value) => goods(cart.map((l) => ({ id: l.slug, name: l.name, qty: lineQty(l) })), value);
 export function Checkout() {
   const { cart, clearCart } = useShop(), nav = useNavigate(), form = useContactForm(), [mode, setMode] = useState('home'), [plan, setPlan] = useState(''), [note, setNote] = useState(''), [terms, setTerms] = useState(false), [act, busy] = useAction(), code = readStore('abc.promo', '');
   const [other, setOther] = useState(false), [ship, setShip] = useState({ street: '', city: '', region: '', zip: '' }), sb = (k) => ({ value: ship[k], onChange: (e) => setShip({ ...ship, [k]: e.target.value }) });
   const { data, error, reload } = useCartPrice(mode, code), t = data?.totals;
   useEffect(() => { if (t) setPlan((p) => (t.customized ? (['full', 'cash'].includes(p) ? p : 'deposit') : p === 'delivery' ? p : 'full')); }, [t?.customized]); // eslint-disable-line
+  const begun = useRef(false); useEffect(() => { if (t && !begun.current) { begun.current = true; track('InitiateCheckout', { ...basket(cart, t.total), num_items: cart.reduce((s, l) => s + lineQty(l), 0) }); } }, [t]); // eslint-disable-line
   if (!cart.length && !busy) return <div className="wrap page"><Empty to="/boutique" label="Voir la boutique">Votre panier est vide.</Empty></div>;
   const now = !t || ['delivery', 'cash'].includes(plan) ? 0 : plan === 'deposit' ? t.deposit : t.total;
   const send = (e) => { e.preventDefault(); act(async () => {
     const r = await api.post('/orders', { lines: payload(cart), customer: form.customer, address: form.address, shippingAddress: other ? ship : null, shippingMode: mode, promoCode: code, note, plan, acceptTerms: terms });
+    track('Purchase', { ...basket(cart, t?.total), num_items: cart.reduce((s, l) => s + lineQty(l), 0) }, r.number); // avant de quitter la page : l'adresse de la commande reste privée
     let to = `/commande/${r.token}`; if (r.needsPayment) try { const { url } = await api.post(`/orders/${r.token}/pay`); if (DEMO || url.startsWith(location.origin)) to = url.replace(/^https?:\/\/[^/]+/, ''); else { clearCart(); writeStore('abc.promo', null); location.href = url; return; } } catch { /* la page de commande permet de relancer le paiement */ }
     nav(to, { replace: true }); clearCart(); writeStore('abc.promo', null);
   }); };
@@ -70,7 +74,7 @@ export function QuoteRequest() {
   const { cart, clearCart, settings, toast } = useShop(), nav = useNavigate(), form = useContactForm(), [act, busy] = useAction(), [x, setX] = useState({ technique: '', desiredDate: '', note: '' }), [logo, setLogo] = useState(null);
   if (!cart.length && !busy) return <div className="wrap page"><h1>Demander un devis</h1><Empty to="/boutique" label="Choisir des produits">Ajoutez d’abord les produits qui vous intéressent au panier.</Empty></div>;
   const bind = (k) => ({ value: x[k], onChange: (e) => setX({ ...x, [k]: e.target.value }) }), soon = new Date(Date.now() + 864e5).toLocaleDateString('sv');
-  return <div className="wrap page"><h1>Demander un devis</h1><form className="with-side" onSubmit={(e) => { e.preventDefault(); act(async () => { const r = await api.post('/quotes', { lines: payload(cart), customer: form.customer, address: form.address, logo: logo?.url, ...x }); nav(`/devis/${r.token}`, { replace: true }); clearCart(); }); }}>
+  return <div className="wrap page"><h1>Demander un devis</h1><form className="with-side" onSubmit={(e) => { e.preventDefault(); act(async () => { const r = await api.post('/quotes', { lines: payload(cart), customer: form.customer, address: form.address, logo: logo?.url, ...x }); track('Lead', { content_name: 'Demande de devis' }, r.number); nav(`/devis/${r.token}`, { replace: true }); clearCart(); }); }}>
     <div><ContactFields bind={form.bind} required={false} /><h2>Votre projet</h2><div className="form"><Field label="Technique souhaitée"><select {...bind('technique')}><option value="">À conseiller</option>{settings?.techniques.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}</select></Field><Field label="Date souhaitée" type="date" min={soon} {...bind('desiredDate')} /><Field label="Votre logo" hint={logo ? `Ajouté : ${logo.name}` : 'PNG, JPG, WebP ou SVG, 15 Mo maximum'}><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(e) => { const file = e.target.files[0]; if (file) act(async () => { const r = await uploadImage(file); setLogo({ ...r, name: file.name }); toast('Logo ajouté.'); }); }} /></Field><Field label="Précisions" wide rows={4} placeholder="Emplacement du logo, couleurs, usage, livraison…" {...bind('note')} /></div></div>
     <aside className="side"><h2>Articles</h2><ul className="mini">{cart.map((l) => <li key={l.key}><span>{l.name}, {l.color}<br /><small>{Object.entries(l.sizes).map(([s, n]) => `${s === 'Unique' ? '' : `${s} : `}${n}`).join(', ')}</small></span><b>x {lineQty(l)}</b></li>)}</ul><Link to="/panier">Modifier les quantités</Link><p className="muted">Le devis est envoyé par e-mail. Vous l’acceptez ou le commentez en ligne.</p><button className="btn big full" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer ma demande'}</button></aside></form></div>;
 }

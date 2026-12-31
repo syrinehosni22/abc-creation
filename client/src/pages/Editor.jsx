@@ -4,6 +4,7 @@ import * as K from 'react-konva';
 import QRCode from 'qrcode';
 import { api, dt, readStore, uploadImage, writeStore } from '../lib/api.js';
 import { artUrl, isLight, loadable, surfaceOf, svgUrl } from '../lib/art.js';
+import { goods, track } from '../lib/pixel.js';
 import { chosenDecor, decorText, isMono } from '../lib/domain.js';
 import { ARABIC, FONTS, cropImage, dpi, fit, frameOf, loadFonts, loadPics, marked, nodeOf, removeBackground, snapshot, transfer, trimmings, uid } from '../lib/design.js';
 import { loadImage } from '../lib/api.js';
@@ -42,6 +43,7 @@ function Studio({ p, from, line, saved, color0, settings }) {
   const [zones, setZones] = useState(start.zones), [color, setColor] = useState(start.color), [sizes, setSizes] = useState(start.sizes), [option, setOption] = useState(start.option), [technique, setTechnique] = useState(start.technique), [decor, setDecor] = useState(start.decor), mono = isMono(settings.techniques.find((t) => t.key === technique) || { key: technique });
   const [zoneKey, setZoneKey] = useState(() => p.zones.find((z) => start.zones[z.key]?.length)?.key || p.zones[0].key), [sel, setSel] = useState(null), [panel, setPanel] = useState(q.get('etape') === 'couleur' ? 'color' : line || saved || color0 || Object.values(start.zones).some((l) => l.length) ? 'text' : 'model'), [modal, setModal] = useState(null), [designId, setDesignId] = useState(saved?._id);
   const [scene, setScene] = useState(null), [views, setViews] = useState([]), [trims, setTrims] = useState([]), [near, setNear] = useState(false);
+  useEffect(() => { track('CustomizeProduct', { content_name: p.name, content_ids: [p.slug], content_type: 'product' }); }, [p.slug]); // eslint-disable-line
   const hist = useRef({ past: [], next: [], at: 0, tag: '' }), [, tick] = useState(0);
   const zone = p.zones.find((z) => z.key === zoneKey), els = zones[zoneKey] || [], cur = els.find((e) => e.id === sel);
   // couleur souhaitée : proposée quand la fiche n'a qu'une couleur ; l'article est montré dans cette teinte
@@ -90,7 +92,7 @@ function Studio({ p, from, line, saved, color0, settings }) {
   const save = (name) => act(async () => { const body = { ...state(), name, previews: await shots() }, d = designId ? await api.put(`/account/designs/${designId}`, body) : await api.post('/account/designs', body); setDesignId(d._id); setModal(null); }, 'Design enregistré dans votre compte.');
   const big = price.qty > p.maxDirectQty || p.quoteOnly, short = !p.allowBackorder && !big && variants.filter((v) => (clean[v.size] || 0) > v.available);
   const review = () => { if (!price.qty) return toast('Indiquez au moins une quantité.', true); if (!price.customized && !chosenDecor(p, decor).length) return toast('Ajoutez un texte, une image ou un motif avant de continuer.', true); if (short?.length) return toast(`Stock insuffisant pour la taille ${short.map((v) => v.size).join(', ')}.`, true); act(async () => { setSel(null); setModal({ type: 'review', shots: await shots() }); }); };
-  const finish = (previews) => { addLine({ key: line?.key, slug: p.slug, name: p.name, art: p.art, hex, photo: p.photos[0], ...state(), finish: decorText(p, decor), previews }); writeStore(`abc.draft.${p.slug}`, null); toast(line ? 'Design mis à jour.' : 'Article ajouté au panier.'); nav(big ? '/demande-de-devis' : '/panier'); };
+  const finish = (previews) => { if (!line) track('AddToCart', goods([{ id: p.slug, name: p.name, qty: price.qty }], price.total)); addLine({ key: line?.key, slug: p.slug, name: p.name, art: p.art, hex, photo: p.photos[0], ...state(), finish: decorText(p, decor), previews }); writeStore(`abc.draft.${p.slug}`, null); toast(line ? 'Design mis à jour.' : 'Article ajouté au panier.'); nav(big ? '/demande-de-devis' : '/panier'); };
   const other = (s) => { if (Object.values(zones).some((l) => l.length)) writeStore('abc.move', { zones, from: p.zones }); nav(`/personnaliser/${s}?etape=couleur`); }; // le visuel suit le client sur le nouveau modèle
   const h = hist.current, low = els.filter((e) => dpi(e) && dpi(e) < 150);
 

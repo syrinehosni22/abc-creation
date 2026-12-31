@@ -92,6 +92,7 @@ cd server && npm test     # demande un MongoDB local, utilise une base séparée
 | Couleur sans photo | Éditeur : l'article est repeint à partir de sa photo (ou de la « Photo vierge » choisie dans sa fiche). Photo d'ambiance ou vêtement porté : vraie photo, avec une note |
 | Coffret : une zone par objet | Zones et cadres relevés dans `server/src/suppliers/kinds.js`, posés une seule fois au démarrage ; tout se règle ensuite dans Produits > Personnalisation |
 | Ruban ou nœud | Produits > Personnalisation > Finitions (couleurs, supplément, position) |
+| Pixel Meta | Réglages > Alertes, Google et Meta. Actions envoyées par `client/src/lib/pixel.js` ; jamais depuis les pages de commande, de devis ou de compte, ni pour l'équipe connectée |
 
 L'avance d'un article personnalisé est de 50 % au minimum (`MIN_DEPOSIT` dans `domain.js`). Payée en ligne, elle confirme la commande. Versée en espèces, l'équipe la valide dans Administration, Livraisons ou Commandes.
 
