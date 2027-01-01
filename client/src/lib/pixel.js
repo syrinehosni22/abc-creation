@@ -14,7 +14,9 @@ export function track(name, data, id) {
 }
 /** À chaque page : charge le pixel la première fois, puis compte la page. L'équipe connectée n'est pas comptée. */
 export function pageView(pixel, staff) {
-  if (DEMO) return; off = staff || !/^\d{6,20}$/.test(pixel || ''); if (off) { waiting = []; return; } if (hidden()) { last = ''; return; }
+  if (DEMO) return; try { if (staff) localStorage.setItem('abc.staff', '1'); else localStorage.removeItem('abc.staff'); } catch { /* stockage refusé */ }
+  if (!on && window.fbq && window.abcPixel != null) { on = true; last = window.abcPixel; } // déjà lancé par le code écrit dans la page
+  off = staff || !/^\d{6,20}$/.test(pixel || ''); if (off) { waiting = []; return; } if (hidden()) { last = ''; return; }
   if (!on) {
     if (!window.fbq) { const n = function (...a) { if (n.callMethod) n.callMethod(...a); else n.queue.push(a); }; Object.assign(n, { push: n, loaded: true, version: '2.0', queue: [] }); window.fbq = n; window._fbq ||= n; document.head.append(Object.assign(document.createElement('script'), { async: true, src: 'https://connect.facebook.net/en_US/fbevents.js' })); }
     window.fbq.disablePushState = true; // le site compte ses pages lui-même, une seule fois chacune

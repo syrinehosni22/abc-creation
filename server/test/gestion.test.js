@@ -158,3 +158,9 @@ test('pixel Meta : code entier ou numéro accepté, publié avec les réglages, 
   const s = (await api('GET', '/admin/settings', null, admin)).body, put = (metaPixel) => api('PUT', '/admin/settings', { ...s, metaPixel }, admin), shown = async () => (await api('GET', '/settings')).body.metaPixel;
   assert.equal((await put("<script>fbq('init', '2084560355421868');</script>")).status, 200); assert.equal(await shown(), '2084560355421868'); assert.equal((await put('bonjour')).status, 400); assert.equal(await shown(), '2084560355421868'); await put(''); assert.equal(await shown(), '');
 });
+test('pixel Meta écrit dans les pages publiques, jamais dans les pages privées', async () => {
+  const html = async (u) => (await get(u)).text; await Settings.updateOne({ _id: 'main' }, { metaPixel: '2084560355421868' });
+  for (const u of ['/', '/boutique', '/contact']) { const h = await html(u); assert.match(h, /fbq\('init', '2084560355421868'\)/, u); assert.match(h, /<body>[\s\S]*<noscript><img[^>]*2084560355421868/); }
+  for (const u of ['/commande/abc', '/compte', '/devis/abc', '/admin', '/design/abc']) assert.doesNotMatch(await html(u), /fbq|facebook\.com\/tr/, u);
+  await Settings.updateOne({ _id: 'main' }, { metaPixel: '' }); assert.doesNotMatch(await html('/'), /fbq/);
+});

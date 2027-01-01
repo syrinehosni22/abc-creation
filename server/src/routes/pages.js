@@ -19,14 +19,36 @@ const site = () => config.clientUrls[0], abs = (u) => (!u ? '' : u.startsWith('/
 const oneLine = (s, n = 160) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).replace(/\s+\S*$/, '')}…` : t; };
 const crumbs = (list) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: list.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: abs(url) })) });
 
+/** Code de base du pixel Meta, écrit dans la page : les outils de Meta le cherchent à cet endroit. React compte ensuite les pages suivantes (client/src/lib/pixel.js).
+ *  L'équipe connectée n'est pas comptée, et les pages privées ne reçoivent jamais ce code. */
+const pixelHead = (id) => `<!-- Meta Pixel Code -->
+<script>
+!function(){try{if(localStorage.getItem('abc.staff'))return}catch(e){}
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq.disablePushState=true;
+fbq('set', 'autoConfig', false, '${id}');
+fbq('init', '${id}');
+fbq('track', 'PageView');
+window.abcPixel=location.pathname+location.search}();
+</script>
+<!-- End Meta Pixel Code -->`;
+const pixelBody = (id) => `<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=${id}&ev=PageView&noscript=1" alt=""/></noscript>`;
+
 async function render(res, { title, description, path, image, data = [], body = '', type = 'website', noindex, status = 200 }) {
-  const s = await getSettings(), url = site() + path, pic = abs(image) || `${site()}/partage-abc.png`;
+  const s = await getSettings(), url = site() + path, pic = abs(image) || `${site()}/partage-abc.png`, pixel = !noindex && /^\d{6,20}$/.test(s.metaPixel || '') ? s.metaPixel : '';
   const head = [
     noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${esc(url)}">`, s.googleVerification && `<meta name="google-site-verification" content="${esc(s.googleVerification)}">`,
     ...[['og:type', type], ['og:site_name', s.shopName], ['og:locale', 'fr_FR'], ['og:title', title], ['og:description', description], ['og:url', url], ['og:image', pic]].map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`),
-    '<meta name="twitter:card" content="summary_large_image">', ...data.map((d) => `<script type="application/ld+json">${JSON.stringify(d).replace(/</g, '\\u003c')}</script>`)].filter(Boolean).join('\n');
+    '<meta name="twitter:card" content="summary_large_image">', ...data.map((d) => `<script type="application/ld+json">${JSON.stringify(d).replace(/</g, '\\u003c')}</script>`), pixel && pixelHead(pixel)].filter(Boolean).join('\n');
   const html = (await template()).replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)}</title>`).replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${esc(description)}">`)
-    .replace('</head>', () => `${head}\n</head>`).replace('<div id="root"></div>', () => `<div id="root">${body && `<div class="wrap page">${body}</div>`}</div>`);
+    .replace('</head>', () => `${head}\n</head>`).replace('<div id="root"></div>', () => `${pixel && `${pixelBody(pixel)}\n`}<div id="root">${body && `<div class="wrap page">${body}</div>`}</div>`);
   // la règle de contenu par défaut de l'API bloquerait la carte, les polices et les paiements
   res.removeHeader('Content-Security-Policy'); res.set('Cache-Control', 'no-cache').status(status).type('html').send(html);
 }
