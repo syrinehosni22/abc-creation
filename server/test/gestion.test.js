@@ -170,3 +170,7 @@ test('suppression des commandes : stock rendu, alertes effacées, une commande g
   const list = await listOrders([...others, B.number]); assert.deepEqual(list.map((o) => o.number), [A.number]); await removeOrders(list); assert.equal(await Order.countDocuments({ _id: A._id }), 0); assert.equal(await Order.countDocuments({ _id: B._id }), 1);
   await removeOrders(list); await removeOrders(await listOrders(others)); assert.deepEqual(await now(), before, 'stock comme avant, même relancé'); assert.equal(await User.countDocuments(), users); assert.equal((await api('GET', '/admin/notifications', null, admin)).status, 200);
 });
+test('fenêtre ouverte par Meta : lien gardé sur les pages publiques, coupé sur les pages privées', async () => {
+  for (const u of ['/', '/boutique']) { const { headers } = await get(u); assert.equal(headers.get('cross-origin-opener-policy'), null, u); assert.equal(headers.get('referrer-policy'), 'strict-origin-when-cross-origin'); assert.equal(headers.get('x-frame-options'), 'SAMEORIGIN'); }
+  for (const u of ['/commande/abc', '/compte', '/admin', '/connexion']) { const { headers } = await get(u); assert.equal(headers.get('cross-origin-opener-policy'), 'same-origin', u); assert.equal(headers.get('referrer-policy'), 'no-referrer', u); }
+});

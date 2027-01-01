@@ -50,6 +50,8 @@ async function render(res, { title, description, path, image, data = [], body = 
   const html = (await template()).replace(/<title>[\s\S]*?<\/title>/, () => `<title>${esc(title)}</title>`).replace(/<meta name="description"[^>]*>/, () => `<meta name="description" content="${esc(description)}">`)
     .replace('</head>', () => `${head}\n</head>`).replace('<div id="root"></div>', () => `${pixel && `${pixelBody(pixel)}\n`}<div id="root">${body && `<div class="wrap page">${body}</div>`}</div>`);
   // la règle de contenu par défaut de l'API bloquerait la carte, les polices et les paiements
+  // pages publiques : l'outil de Meta ouvre le site dans une fenêtre et lui parle ; la règle par défaut couperait ce lien. Les pages privées la gardent.
+  if (!noindex) { res.removeHeader('Cross-Origin-Opener-Policy'); res.set('Referrer-Policy', 'strict-origin-when-cross-origin'); }
   res.removeHeader('Content-Security-Policy'); res.set('Cache-Control', 'no-cache').status(status).type('html').send(html);
 }
 const links = (list) => `<ul>${list.map(([to, label]) => `<li><a href="${esc(to)}">${esc(label)}</a></li>`).join('')}</ul>`;
