@@ -158,3 +158,15 @@ test('pixel Meta : code entier ou numéro accepté, publié avec les réglages, 
   const s = (await api('GET', '/admin/settings', null, admin)).body, put = (metaPixel) => api('PUT', '/admin/settings', { ...s, metaPixel }, admin), shown = async () => (await api('GET', '/settings')).body.metaPixel;
   assert.equal((await put("<script>fbq('init', '2084560355421868');</script>")).status, 200); assert.equal(await shown(), '2084560355421868'); assert.equal((await put('bonjour')).status, 400); assert.equal(await shown(), '2084560355421868'); await put(''); assert.equal(await shown(), '');
 });
+test('pixel Meta écrit dans les pages publiques, jamais dans les pages privées', async () => {
+  const html = async (u) => (await get(u)).text; await Settings.updateOne({ _id: 'main' }, { metaPixel: '2084560355421868' });
+  for (const u of ['/', '/boutique', '/contact']) { const h = await html(u); assert.match(h, /fbq\('init', '2084560355421868'\)/, u); assert.match(h, /<body>[\s\S]*<noscript><img[^>]*2084560355421868/); }
+  for (const u of ['/commande/abc', '/compte', '/devis/abc', '/admin', '/design/abc']) assert.doesNotMatch(await html(u), /fbq|facebook\.com\/tr/, u);
+  await Settings.updateOne({ _id: 'main' }, { metaPixel: '' }); assert.doesNotMatch(await html('/'), /fbq/);
+});
+test('suppression des commandes : stock rendu, alertes effacées, une commande gardée, clients intacts', async () => {
+  await Product.updateOne({ _id: tee._id }, { 'variants.0.available': 50 }); const { listOrders, removeOrders } = await import('../src/services/purge.js'), p0 = (await Product.findById(tee._id)).toObject(), v = p0.variants[0], line = { product: tee._id, color: v.color, sizes: { [v.size]: 2 } }, now = async () => { const p = await Product.findById(tee._id).lean(), x = p.variants.find((y) => y.color === v.color && y.size === v.size); return [x.available, x.reserved, p.sold || 0]; }, users = await User.countDocuments(), before = await now();
+  const a = await make('delivery', [line]), b = await make('delivery', [line]); assert.notDeepEqual(await now(), before); const A = await Order.findById(a.id).lean(), B = await Order.findById(b.id).lean(), others = (await Order.find({ _id: { $nin: [A._id, B._id] } }).select('number')).map((o) => o.number);
+  const list = await listOrders([...others, B.number]); assert.deepEqual(list.map((o) => o.number), [A.number]); await removeOrders(list); assert.equal(await Order.countDocuments({ _id: A._id }), 0); assert.equal(await Order.countDocuments({ _id: B._id }), 1);
+  await removeOrders(list); await removeOrders(await listOrders(others)); assert.deepEqual(await now(), before, 'stock comme avant, même relancé'); assert.equal(await User.countDocuments(), users); assert.equal((await api('GET', '/admin/notifications', null, admin)).status, 200);
+});

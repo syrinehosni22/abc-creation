@@ -112,4 +112,6 @@ Interface en arabe et en anglais, import PDF dans l'éditeur, filtres photo, gro
 
 ## Passer aux données réelles
 
+Depuis `server` : `npm run commandes` liste les commandes sans rien effacer ; `npm run commandes -- --yes` les sauvegarde puis ne supprime qu'elles (`--garder CMD-…` pour en garder), et rend le stock réservé.
+
 Depuis `server` : `npm run nettoyer` compte les données d'essai (articles d'exemple, commandes, devis, clients, statistiques) sans rien effacer. `npm run nettoyer -- --yes` les sauvegarde dans `server/sauvegarde-….json`, puis les efface. Les produits importés, l'équipe et les réglages sont gardés. La commande refuse de s'exécuter si le paiement réel est activé. Lancez ensuite `npm run import:sbcd`, et ne relancez pas `npm run seed` sur un catalogue vide : il recréerait les exemples.
