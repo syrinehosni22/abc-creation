@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { goods, track } from '../lib/pixel.js';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, dt, query } from '../lib/api.js';
@@ -49,15 +49,25 @@ export function ProductPage() {
 }
 function Detail({ p }) {
   const shop = useShop().settings, seo = productSeo(p, shop?.techniques, shop?.shopName); useSeo(seo.title, seo.description);
-  const { settings, addLine, toast, fav, toggleFav } = useShop(), nav = useNavigate();
+  const { settings, cart, addLine, setLine, toast, fav, toggleFav } = useShop(), nav = useNavigate();
   useEffect(() => { track('ViewContent', goods([{ id: p.slug, name: p.name }], p.currentPrice ?? p.price)); }, [p]);
   const colors = [...new Map(p.variants.map((v) => [v.color, v.hex])).entries()];
   const [color, setColor] = useState(colors[0][0]), [option, setOption] = useState(p.options[0]?.label || ''), variants = p.variants.filter((v) => v.color === color), one = variants.length === 1;
-  const [sizes, setSizes] = useState(one ? { [variants[0].size]: 1 } : {}), views = p.zones.filter((z) => !z.key.startsWith('manche')), [view, setView] = useState(p.zones[0]?.key || 'face'), [photo, setPhoto] = useState(p.photos[0]);
+  const [sizes, setSizes] = useState(one ? { [variants[0].size]: 1 } : {}), views = p.zones.filter((z) => !z.key.startsWith('manche')), [view, setView] = useState(p.zones[0]?.key || 'face'), [photo, setPhoto] = useState(p.photos[0]), [pick, setPick] = useState(''), block = useRef(null), [seen, setSeen] = useState(true), ready = Boolean(settings);
+  useEffect(() => { if (!block.current) return; const o = new IntersectionObserver(([e]) => setSeen(e.intersectionRatio > 0.99), { threshold: [0, 0.5, 0.99, 1] }); o.observe(block.current); return () => o.disconnect(); }, [ready]); // la barre du bas prend le relais dès que ce bloc n'est plus entièrement visible
   if (!settings) return <Loading />;
   const hex = colors.find((c) => c[0] === color)[1], line = { product: p._id, slug: p.slug, name: p.name, art: p.art, hex, photo: p.photos[0], color, sizes: Object.fromEntries(variants.filter((v) => sizes[v.size] > 0).map((v) => [v.size, sizes[v.size]])), option, technique: '', zones: {}, previews: {} };
   const price = priceLine(p, line, settings), big = price.qty > p.maxDirectQty || p.quoteOnly, short = !p.allowBackorder && !big && variants.some((v) => (sizes[v.size] || 0) > v.available), out = !p.allowBackorder && !p.quoteOnly && variants.every((v) => v.available <= 0);
   const add = (then) => { if (!price.qty) return toast('Indiquez une quantité pour au moins une taille.', true); addLine(line); track('AddToCart', goods([{ id: p.slug, name: p.name, qty: price.qty }], price.total)); toast(`${p.name} ajouté au panier.`); if (then) nav(then); };
+  // Commander : la quantité affichée remplace celle du même article déjà au panier, sans s'y ajouter
+  const order = () => {
+    if (!price.qty) { document.querySelector('.order-bar select')?.focus(); return toast('Choisissez une taille et une quantité.', true); } if (big) return add('/demande-de-devis');
+    const same = cart.find((l) => !Object.keys(l.zones || {}).length && l.product === line.product && l.color === line.color && l.option === line.option);
+    if (same) setLine(same.key, { sizes: { ...same.sizes, ...line.sizes } }); else { addLine(line); track('AddToCart', goods([{ id: p.slug, name: p.name, qty: price.qty }], price.total)); } nav('/commander');
+  };
+  const stock = (v) => !p.quoteOnly && <small className={v.available <= 0 && !p.allowBackorder ? 'bad' : ''}>{v.available > 5 ? 'En stock' : v.available > 0 ? `Plus que ${v.available}` : p.allowBackorder ? 'Sur commande' : 'Épuisé'}</small>;
+  const now = one ? variants[0].size : variants.some((v) => v.size === pick) ? pick : '', count = (k) => <Qty value={sizes[k] || 0} min={one ? 1 : 0} label={`quantité ${k}`} onChange={(n) => setSizes({ ...sizes, [k]: n })} />;
+  const go = <button className="btn big go" disabled={out || short} onClick={order}>{!out && !big && <Icon n="cart" />}{out ? 'Épuisé' : big ? 'Demander un devis' : 'Commander'}</button>;
   return <div className="wrap"><nav className="crumbs"><Link to="/">Accueil</Link> / <Link to={`/boutique?cat=${p.category?.slug}`}>{p.category?.name}</Link> / {p.name}</nav>
     <div className="detail"><div className="gallery"><div className="shot">{photo ? <span className="pic photo"><img src={asset(photo)} alt={p.name} /></span> : <Picture p={p} hex={hex} view={view} />}<Flags p={p} /></div>
       <div className="thumbs">{p.photos.map((u) => <button key={u} aria-label="Voir cette photo" aria-pressed={photo === u} onClick={() => setPhoto(u)}><img src={asset(u)} alt="" /></button>)}{(p.photos.length ? [] : views.length > 1 ? views : []).map((z) => <button key={z.key} aria-pressed={view === z.key} aria-label={z.label} onClick={() => setView(z.key)}><img src={artUrl(p.art, hex, z.key)} alt="" /></button>)}</div></div>
@@ -65,12 +75,13 @@ function Detail({ p }) {
         <dl className="specs">{p.material && <><dt>Matière</dt><dd>{p.material}</dd></>}{p.leadTime && <><dt>Délai indicatif</dt><dd>{p.leadTime}</dd></>}<dt>Marquage</dt><dd>{p.customizable ? p.techniques.map((k) => settings.techniques.find((t) => t.key === k)?.label).filter(Boolean).join(', ') : 'Non proposé'}</dd></dl>
         <fieldset><legend>Couleur : {color}</legend><div className="swatches big">{colors.map(([c, h]) => <button key={c} type="button" aria-label={c} title={c} aria-pressed={c === color} style={{ background: h }} onClick={() => { setColor(c); setPhoto(null); }} />)}</div></fieldset>
         {p.options.length > 0 && <fieldset><legend>{p.optionName || 'Option'}</legend><div className="chips">{p.options.map((o) => <button key={o.label} type="button" aria-pressed={o.label === option} onClick={() => setOption(o.label)}>{o.label}{o.extra > 0 && ` (+${dt(o.extra)})`}</button>)}</div></fieldset>}
-        <fieldset><legend>{one ? 'Quantité' : 'Quantité par taille'}</legend><div className="sizes">{variants.map((v) => <div key={v.size}>{!(one && v.size === 'Unique') && <b>{v.size}{v.extra > 0 && <small> +{dt(v.extra)}</small>}</b>}<Qty value={sizes[v.size] || 0} label={`quantité ${v.size}`} onChange={(n) => setSizes({ ...sizes, [v.size]: n })} />{!p.quoteOnly && <small className={v.available <= 0 && !p.allowBackorder ? 'bad' : ''}>{v.available > 5 ? 'En stock' : v.available > 0 ? `Plus que ${v.available}` : p.allowBackorder ? 'Sur commande' : 'Épuisé'}</small>}</div>)}</div></fieldset>
+        <div className="order" ref={block}><fieldset><legend>{one ? 'Quantité' : 'Quantité par taille'}</legend>{one ? <div className="order-line">{count(now)}{go}</div> : <div className="sizes">{variants.map((v) => <div key={v.size}><b>{v.size}{v.extra > 0 && <small> +{dt(v.extra)}</small>}</b>{count(v.size)}{stock(v)}</div>)}</div>}{one && stock(variants[0])}</fieldset>{!one && go}</div>
         {p.tiers.length > 0 && !p.quoteOnly && <p className="tiers">{p.tiers.map((t) => <span key={t.qty} className={price.discountPct === t.discountPct ? 'on' : ''}>dès {t.qty} : -{t.discountPct} %</span>)}</p>}
         {!p.quoteOnly && price.qty > 0 && <p className="sum">Total sans marquage <b>{dt(price.total)}</b></p>}
         {short && <p className="note bad">La quantité demandée dépasse le stock. Réduisez-la ou demandez un devis.</p>}{big && <p className="note">{p.quoteOnly ? 'Cet article est vendu sur devis.' : `Au-delà de ${p.maxDirectQty} pièces, nous vous préparons un devis.`}</p>}
-        <div className="row">{p.customizable && <Link className="btn big" to={`/personnaliser/${p.slug}?couleur=${encodeURIComponent(color)}`}><Icon n="brush" /> Personnaliser</Link>}{big ? <button className="btn big ghost" onClick={() => add('/demande-de-devis')}>Demander un devis</button> : <button className="btn big ghost" disabled={out || short} onClick={() => add()}>{out ? 'Épuisé' : 'Ajouter au panier'}</button>}<button className="icon" aria-pressed={fav.includes(p.slug)} aria-label="Favori" onClick={() => toggleFav(p.slug)}><Icon n="heart" /></button></div>
-      </div></div></div>;
+        <div className="row">{p.customizable && <Link className="btn big" to={`/personnaliser/${p.slug}?couleur=${encodeURIComponent(color)}`}><Icon n="brush" /> Personnaliser</Link>}{!big && !out && <button className="btn big ghost" disabled={short} onClick={() => add()}>Ajouter au panier</button>}<button className="icon" aria-pressed={fav.includes(p.slug)} aria-label="Favori" onClick={() => toggleFav(p.slug)}><Icon n="heart" /></button></div>
+      </div></div>
+    <div className={seen ? 'order-bar' : 'order-bar on'} inert={seen} role="region" aria-label="Commander cet article"><div className="wrap"><p><b>{p.name}</b>{!p.quoteOnly && price.qty > 0 && <span>{dt(price.total)}</span>}</p>{!one && <select aria-label="Taille" value={now} onChange={(e) => { const k = e.target.value; setPick(k); if (k && !sizes[k]) setSizes({ ...sizes, [k]: 1 }); }}><option value="">Taille</option>{variants.map((v) => <option key={v.size} value={v.size} disabled={v.available <= 0 && !p.allowBackorder && !p.quoteOnly}>{v.size}{sizes[v.size] > 0 ? ` (${sizes[v.size]})` : ''}</option>)}</select>}{now && count(now)}{go}</div></div></div>;
 }
 export function Favorites() {
   const { fav } = useShop(), { data, error, reload } = useLoad(() => Promise.all(fav.map((s) => api.get(`/products/${s}`).catch(() => null))).then((l) => l.filter(Boolean)), [fav.join()]);
