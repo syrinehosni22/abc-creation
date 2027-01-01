@@ -163,6 +163,7 @@ test('pixel Meta écrit dans les pages publiques, jamais dans les pages privées
   for (const u of ['/', '/boutique', '/contact']) { const h = await html(u); assert.match(h, /fbq\('init', '2084560355421868'\)/, u); assert.match(h, /<body>[\s\S]*<noscript><img[^>]*2084560355421868/); }
   for (const u of ['/commande/abc', '/compte', '/devis/abc', '/admin', '/design/abc']) assert.doesNotMatch(await html(u), /fbq|facebook\.com\/tr/, u);
   await Settings.updateOne({ _id: 'main' }, { metaPixel: '' }); assert.doesNotMatch(await html('/'), /fbq/);
+});
 test('suppression des commandes : stock rendu, alertes effacées, une commande gardée, clients intacts', async () => {
   await Product.updateOne({ _id: tee._id }, { 'variants.0.available': 50 }); const { listOrders, removeOrders } = await import('../src/services/purge.js'), p0 = (await Product.findById(tee._id)).toObject(), v = p0.variants[0], line = { product: tee._id, color: v.color, sizes: { [v.size]: 2 } }, now = async () => { const p = await Product.findById(tee._id).lean(), x = p.variants.find((y) => y.color === v.color && y.size === v.size); return [x.available, x.reserved, p.sold || 0]; }, users = await User.countDocuments(), before = await now();
   const a = await make('delivery', [line]), b = await make('delivery', [line]); assert.notDeepEqual(await now(), before); const A = await Order.findById(a.id).lean(), B = await Order.findById(b.id).lean(), others = (await Order.find({ _id: { $nin: [A._id, B._id] } }).select('number')).map((o) => o.number);
