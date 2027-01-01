@@ -20,10 +20,9 @@ const oneLine = (s, n = 160) => { const t = String(s || '').replace(/\s+/g, ' ')
 const crumbs = (list) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: list.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: abs(url) })) });
 
 /** Code de base du pixel Meta, écrit dans la page : les outils de Meta le cherchent à cet endroit. React compte ensuite les pages suivantes (client/src/lib/pixel.js).
- *  L'équipe connectée n'est pas comptée, et les pages privées ne reçoivent jamais ce code. */
+ *  Pour l'équipe connectée, le pixel est présent mais n'envoie rien, sauf dans une fenêtre ouverte par un outil de Meta, et les pages privées ne reçoivent jamais ce code. */
 const pixelHead = (id) => `<!-- Meta Pixel Code -->
 <script>
-!function(){try{if(localStorage.getItem('abc.staff'))return}catch(e){}
 !function(f,b,e,v,n,t,s)
 {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
 n.callMethod.apply(n,arguments):n.queue.push(arguments)};
@@ -35,8 +34,9 @@ s.parentNode.insertBefore(t,s)}(window, document,'script',
 fbq.disablePushState=true;
 fbq('set', 'autoConfig', false, '${id}');
 fbq('init', '${id}');
-fbq('track', 'PageView');
-window.abcPixel=location.pathname+location.search}();
+!function(q){try{q=localStorage.getItem('abc.staff')&&!window.opener}catch(e){}
+if(!q)fbq('track', 'PageView');
+window.abcPixel=q?'':location.pathname+location.search}();
 </script>
 <!-- End Meta Pixel Code -->`;
 const pixelBody = (id) => `<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=${id}&ev=PageView&noscript=1" alt=""/></noscript>`;
